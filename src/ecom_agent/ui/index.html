@@ -164,7 +164,7 @@ function moneyBox(e) {
     line('What you paid', '−' + money(e.cost)),
     el('div', { class: 'l total' }, el('span', { text: 'Profit' }),
       el('span', { class: e.profit >= 0 ? 'pos' : 'neg', text: money(e.profit) + (e.roi_pct != null ? `  (${e.roi_pct}% return)` : '') })),
-    el('div', { class: 'hint', style: 'margin-top:4px', text: `Most to pay for a $${e.target_profit} profit at this price: ${money(e.max_buy_for_target)}` }));
+    el('div', { class: 'hint', style: 'margin-top:4px', text: `Most to pay for a $${e.target_profit} profit and ${e.min_roi_pct}% return at this price: ${money(e.max_buy_for_target)}` }));
 }
 
 function verdictRow(p) {

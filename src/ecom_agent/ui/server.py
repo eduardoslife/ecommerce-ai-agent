@@ -37,6 +37,7 @@ from ..pricing import FeeModel, max_buy_price, net_profit, roi
 HTML = Path(__file__).with_name("index.html")
 PHOTO_DIR = STATE_DIR / "photos"
 TARGET_PROFIT = 40.0
+MIN_ROI = 0.30
 MAX_UPLOAD = 60 * 1024 * 1024
 
 
@@ -55,8 +56,8 @@ def economics(payload: dict) -> dict | None:
     profit = net_profit(price, cost, shipping_cost=ship)
     return {"price": price, "platform_fees": fees, "shipping": ship, "cost": cost, "profit": profit,
             "roi_pct": round(100 * roi(profit, cost), 1) if cost else None,
-            "max_buy_for_target": max_buy_price(price, TARGET_PROFIT, shipping_cost=ship),
-            "target_profit": TARGET_PROFIT}
+            "max_buy_for_target": max_buy_price(price, TARGET_PROFIT, shipping_cost=ship, min_roi=MIN_ROI),
+            "target_profit": TARGET_PROFIT, "min_roi_pct": int(MIN_ROI * 100)}
 
 
 def _env() -> dict:
