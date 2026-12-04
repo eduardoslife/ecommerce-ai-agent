@@ -1,6 +1,7 @@
 """Command line: `ecom-agent <command>`.
 
   serve                         start the MCP server (stdio)
+  analyze <photos> --price N    automatic: verdict + listing draft from photos
   verdict ...                   photo to buy/pass verdict
   mp <command>                  marketplace: connect, status, setup, draft, test-listing
   ui [--port 8765]              approval dashboard in your browser (this computer only)
@@ -41,6 +42,27 @@ def main(argv: list[str] | None = None) -> None:
         from .ui.server import serve
         port = int(argv[2]) if argv[1:2] == ["--port"] and len(argv) > 2 else 8765
         return serve(port)
+    if argv[:1] == ["analyze"]:
+        ap = argparse.ArgumentParser(prog="ecom-agent analyze", description="Photos + price -> verdict and staged listing draft")
+        ap.add_argument("photos", nargs="+")
+        ap.add_argument("--price", type=float, required=True, help="price you paid or the asking price")
+        ap.add_argument("--notes", default="", help="what the photos can't show, e.g. 'tested, includes charger'")
+        a = ap.parse_args(argv[1:])
+        from .marketplace.config import load_dotenv
+        load_dotenv()
+        from .agent.pipeline import analyze
+        try:
+            draft = analyze(a.photos, a.price, a.notes)
+        except (RuntimeError, ValueError) as e:
+            raise SystemExit(f"Error: {e}")
+        res = approvals.propose(ledger_from_env(), "publish_listing", draft, reason="automatic analysis")
+        v = draft["analysis"]["verdict"]
+        print(f"\n{v['decision']}: {draft['title']}")
+        print(f"List at ${draft['price']:.2f} · profit at asking ${v['profit_at_asking']:.2f} · risk {v['risk_level']} ({v['risk_score']}/100)")
+        for r in v["reasons"]:
+            print(f"  - {r}")
+        print(f"\nReview it in the dashboard (ecom-agent ui), or: ecom-agent approve {res['action_id']} / reject {res['action_id']}")
+        return
     if argv[:1] == ["verdict"]:
         from .agent.verdict import main as verdict_main
         return verdict_main(argv[1:])

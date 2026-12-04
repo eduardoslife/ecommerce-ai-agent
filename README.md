@@ -76,7 +76,7 @@ The real ledger covers January to November 2026: 85 orders, reconciled to e-comm
 git clone https://github.com/eduardoslife/ecommerce-ai-agent
 cd ecommerce-ai-agent
 pip install -e ".[dev]"
-pytest                                   # 29 tests
+pytest                                   # 33 tests
 
 # Import a marketplace transaction report and reconcile it
 ecom-agent import data/sample/marketplace_transaction_report_sample.csv
@@ -132,6 +132,16 @@ ecom-agent mp test-listing      # stages a sample listing; nothing is live yet
 ecom-agent approve <id>         # owner approval publishes it
 ```
 
+### Automatic analysis
+
+Add photos and the price; the agent does the rest in one pass. A single Claude call (vision + web search) identifies the item, reports authenticity observations per checklist item, researches comparable prices, estimates shipping, picks a category and writes the listing. Plain code then scores the risk, works out fees and profit, and returns BUY, PASS or NEED MORE PHOTOS. The owner clicks **Pass** or **Buy & List**; that click is the approval.
+
+```bash
+ecom-agent analyze photo1.jpg photo2.jpg --price 100 --notes "tested, includes charger"
+```
+
+Needs `ANTHROPIC_API_KEY` in `.env`.
+
 ### Approval dashboard
 
 ```bash
@@ -152,6 +162,7 @@ Start in Sandbox (`EBAY_ENV=sandbox`). On a real account, connect with `--scopes
 
 ```
 src/ecom_agent/
+  agent/pipeline.py       automatic analysis: photos + price -> verdict + listing draft
   agent/verdict.py        coordinator, identifier (Claude vision), CLI
   agent/authenticity.py   checklist-based risk scoring
   pricing.py              fees, comps, profit, max buy price

@@ -56,3 +56,23 @@ def test_photos_outside_queue_are_not_served(ui):
     base, _ = ui
     assert requests.get(f"{base}/photo/abcdef/0?t=tok").status_code == 404
     assert requests.get(f"{base}/photo/../../etc/passwd?t=tok").status_code == 404
+
+
+def test_analyze_stages_auto_draft(ui, monkeypatch):
+    base, tmp = ui
+    from ecom_agent.ui import server
+
+    def fake_analyzer(photos, price, notes):
+        return {"sku": "SBX-ITEM-1", "title": "Canon PowerShot SX740 HS Silver", "description": "d", "condition": "USED_EXCELLENT",
+                "price": 649.99, "category_id": "31388", "local_images": photos,
+                "analysis": {"cost": price, "shipping": 15, "comps": [625], "source": "auto",
+                             "verdict": {"decision": "BUY", "risk_level": "low", "risk_score": 23, "reasons": []}}}
+    real = server.analyze_and_stage
+    monkeypatch.setattr(server, "analyze_and_stage", lambda f, p: real(f, p, analyzer=fake_analyzer))
+    r = requests.post(f"{base}/api/analyze", headers=H, files=[("photos", ("c.jpg", b"\xff\xd8x", "image/jpeg"))],
+                      data={"price": "100", "notes": "tested"})
+    assert r.status_code == 200 and r.json()["verdict"] == "BUY", r.text
+    card = requests.get(f"{base}/api/state", headers=H).json()["pending"][0]
+    assert card["payload"]["analysis"]["source"] == "auto" and card["economics"]["cost"] == 100
+    assert requests.post(f"{base}/api/analyze", headers=H, files=[("photos", ("c.jpg", b"x", "image/jpeg"))],
+                         data={"price": ""}).status_code == 400

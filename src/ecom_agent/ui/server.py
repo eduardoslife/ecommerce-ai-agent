@@ -98,19 +98,43 @@ def _maybe_identify(photo: Path, cost: float, comps: list[float], shipping: floa
     return {"identification": ident, "verdict": asdict(v)}
 
 
+def save_photos(folder_name: str, photos: list[tuple[str, bytes]]) -> list[str]:
+    folder = PHOTO_DIR / folder_name
+    folder.mkdir(parents=True, exist_ok=True)
+    local = []
+    for i, (name, data) in enumerate(photos[:24]):
+        ext = Path(name).suffix.lower() or ".jpg"
+        dest = folder / f"{i + 1:02d}{ext}"
+        dest.write_bytes(data)
+        local.append(str(dest))
+    return local
+
+
+def analyze_and_stage(fields: dict, photos: list[tuple[str, bytes]], analyzer=None) -> dict:
+    """Photos + price (+ notes) -> agent analysis -> staged draft for Pass / Buy & List."""
+    if not photos:
+        raise ValueError("add at least one photo")
+    try:
+        price = float(fields.get("price") or "")
+    except ValueError:
+        raise ValueError("enter the price you paid or the seller's asking price")
+    if analyzer is None:
+        if not os.getenv("ANTHROPIC_API_KEY"):
+            raise RuntimeError("add ANTHROPIC_API_KEY to your .env to turn on automatic analysis")
+        from ..agent.pipeline import analyze as analyzer
+    local = save_photos(time.strftime("auto-%Y%m%d-%H%M%S"), photos)
+    draft = analyzer(local, price, fields.get("notes", "").strip())
+    out = approvals.propose(ledger_from_env(), "publish_listing", draft, reason="automatic analysis",
+                            queue=approvals.QUEUE_FILE)
+    return {**out, "verdict": draft["analysis"]["verdict"]["decision"]}
+
+
 def create_draft(fields: dict, photos: list[tuple[str, bytes]]) -> dict:
     env = _env()["env"]
     sku = (fields.get("sku") or "").strip() or f"{'SBX-' if env == 'sandbox' else ''}ITEM-{time.strftime('%Y%m%d-%H%M%S')}"
     if not re.fullmatch(r"[A-Za-z0-9._-]{1,50}", sku):
         raise ValueError("SKU may use letters, numbers, dot, dash and underscore only (max 50)")
-    folder = PHOTO_DIR / sku
-    folder.mkdir(parents=True, exist_ok=True)
-    local = []
-    for i, (name, data) in enumerate(photos):
-        ext = Path(name).suffix.lower() or ".jpg"
-        dest = folder / f"{i + 1:02d}{ext}"
-        dest.write_bytes(data)
-        local.append(str(dest))
+    local = save_photos(sku, photos)
 
     def num(k, default=0.0):
         try:
@@ -175,6 +199,24 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError("upload too large (60 MB max)")
         return self.rfile.read(n)
 
+    def _form(self) -> tuple[dict, list]:
+        ctype = self.headers.get("Content-Type", "")
+        if "multipart/form-data" not in ctype:
+            raise ValueError("expected a form upload")
+        msg = BytesParser(policy=email_policy).parsebytes(
+            f"Content-Type: {ctype}\r\nMIME-Version: 1.0\r\n\r\n".encode() + self._body())
+        fields, photos = {}, []
+        for part in msg.iter_parts():
+            name = part.get_param("name", header="content-disposition")
+            fname = part.get_filename()
+            if fname:
+                data = part.get_payload(decode=True) or b""
+                if data:
+                    photos.append((fname, data))
+            elif name:
+                fields[name] = part.get_content().strip() if part.get_content_maintype() == "text" else ""
+        return fields, photos
+
     # ---- routes
     def do_GET(self):
         if not self._allowed():
@@ -216,22 +258,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, approvals.update_pending(led, body["action_id"], changes,
                                                                  queue=approvals.QUEUE_FILE))
             if path == "/api/draft":
-                ctype = self.headers.get("Content-Type", "")
-                if "multipart/form-data" not in ctype:
-                    raise ValueError("expected a form upload")
-                msg = BytesParser(policy=email_policy).parsebytes(
-                    f"Content-Type: {ctype}\r\nMIME-Version: 1.0\r\n\r\n".encode() + self._body())
-                fields, photos = {}, []
-                for part in msg.iter_parts():
-                    name = part.get_param("name", header="content-disposition")
-                    fname = part.get_filename()
-                    if fname:
-                        data = part.get_payload(decode=True) or b""
-                        if data:
-                            photos.append((fname, data))
-                    elif name:
-                        fields[name] = part.get_content().strip() if part.get_content_maintype() == "text" else ""
+                fields, photos = self._form()
                 return self._json(200, create_draft(fields, photos))
+            if path == "/api/analyze":
+                fields, photos = self._form()
+                return self._json(200, analyze_and_stage(fields, photos))
             return self._json(404, {"error": "not found"})
         except (KeyError, ValueError, RuntimeError) as e:
             return self._json(400, {"error": str(e).strip('"')})

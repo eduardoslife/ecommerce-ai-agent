@@ -56,7 +56,13 @@
   .msg { font-size:13px; padding:8px 10px; border-radius:9px; }
   .msg.err { background:#FDECEC; color:#8a1f1c; } .msg.ok { background:#E8F7EF; color:#0f5a36; }
   .empty { background:#fff; border:1px dashed var(--line); border-radius:14px; padding:28px; text-align:center; color:var(--muted); }
-  details.new { background:#fff; border:1px solid var(--line); border-radius:14px; padding:14px 18px; margin-bottom:22px; }
+  section.new { background:#fff; border:1px solid var(--line); border-radius:14px; padding:18px; margin-bottom:14px; }
+  details.edit { border-top:1px solid var(--line); padding-top:8px; }
+  details.edit summary { cursor:pointer; font-size:13px; color:var(--muted); }
+  .btn.big { padding:13px 18px; font-size:15px; }
+  .btn.pass { background:#fff; border:1px solid var(--line); color:var(--text); }
+  .comps { font-size:12px; color:var(--muted); margin:0; padding-left:18px; }
+  details.new { border:1px solid var(--line); border-radius:14px; padding:14px 18px; margin-bottom:22px; }
   details.new summary { cursor:pointer; font-weight:700; }
   .newgrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:12px; margin-top:14px; }
   .drop { border:2px dashed #c8d2e3; border-radius:12px; padding:18px; text-align:center; color:var(--muted); background:#FAFBFD; }
@@ -82,8 +88,26 @@
 <main>
   <div id="envProblem" class="msg err" hidden></div>
 
+  <section class="new" id="analyzeBox">
+    <h2 style="margin:0 0 4px;font-size:18px">Analyze a new item</h2>
+    <div class="hint">Add photos and the price. The agent identifies it, checks authenticity, researches prices, estimates shipping and writes the listing. Then you choose Pass or Buy &amp; List.</div>
+    <form id="analyzeForm" class="newgrid">
+      <div class="drop">
+        <div><b>Photos</b> (front, back, labels or serial, any flaws)</div>
+        <input type="file" name="photos" id="aPhotos" accept="image/*" multiple style="margin-top:8px" required>
+        <div class="thumbs" id="aThumbs"></div>
+      </div>
+      <div>
+        <label class="f">Price you paid or the seller's asking price ($)<input name="price" inputmode="decimal" required placeholder="100"></label>
+        <label class="f">Notes the photos can't show (optional)<textarea name="notes" placeholder="Tested and works, includes battery and charger"></textarea></label>
+        <div class="actions"><button class="btn primary" type="submit" id="aBtn">Analyze</button></div>
+        <div id="aMsg"></div>
+      </div>
+    </form>
+  </section>
+
   <details class="new" id="newBox">
-    <summary>+ New item</summary>
+    <summary>Enter details manually instead</summary>
     <form id="newForm">
       <div class="newgrid">
         <div>
@@ -255,18 +279,39 @@ function card(c, env) {
     catch (e) { show(e.message); busy(false); }
   };
 
+  const a = p.analysis || {};
+  const auto = a.source === 'auto';
+  const editFields = [
+    el('label', { class: 'f' }, 'Title', f.title),
+    el('div', { class: 'two' }, el('label', { class: 'f' }, 'List price ($)', f.price), el('label', { class: 'f' }, 'Category ID', f.category_id)),
+    el('label', { class: 'f' }, 'Condition', cond),
+    el('label', { class: 'f' }, 'Description', f.description),
+    el('div', { class: 'actions' }, saveBtn)];
+  const compList = (a.comp_details || []).length
+    ? el('details', { class: 'edit' }, el('summary', { text: `Price research (${a.comp_details.length} comps)` }),
+        el('ul', { class: 'comps' }, a.comp_details.map((x) => el('li', { text: `$${Number(x.price).toFixed(2)} · ${x.sold ? 'sold' : 'asking'}${x.condition ? ' · ' + x.condition : ''} · ${x.source || ''}` }))))
+    : null;
+  const ship = a.shipping_details ? el('div', { class: 'hint', text: `Shipping estimate: ${money(a.shipping_details.cost_usd || 0)}${a.shipping_details.package ? ' · ' + a.shipping_details.package : ''}${a.shipping_details.weight_lb ? ' · ' + a.shipping_details.weight_lb + ' lb' : ''}` }) : null;
+  const asks = (a.photo_requests || []).length ? el('div', { class: 'warn', text: 'Photos that would help: ' + a.photo_requests.join('; ') }) : null;
+  let actions;
+  if (auto) {
+    approveBtn.textContent = env === 'production' ? 'Buy & List LIVE' : 'Buy & List';
+    approveBtn.classList.add('big'); rejectBtn.textContent = 'Pass'; rejectBtn.className = 'btn big pass';
+    actions = el('div', { class: 'actions' }, rejectBtn, approveBtn);
+  } else {
+    actions = el('div', { class: 'actions' }, approveBtn, rejectBtn);
+  }
   return el('div', { class: 'card' },
     gallery(c.photos),
     el('div', { class: 'body' },
       verdictRow(p),
-      el('label', { class: 'f' }, 'Title', f.title),
-      el('div', { class: 'two' }, el('label', { class: 'f' }, 'List price ($)', f.price), el('label', { class: 'f' }, 'Category ID', f.category_id)),
-      el('label', { class: 'f' }, 'Condition', cond),
-      el('label', { class: 'f' }, 'Description', f.description),
+      el('div', { style: 'font-weight:700;font-size:16px', text: p.title }),
+      el('div', { class: 'hint', text: `${money(p.price)} · ${(p.condition || '').replaceAll('_', ' ').toLowerCase()} · category ${p.category_id}` }),
       moneyBox(c.economics),
-      reasons(p),
+      ship, reasons(p), asks, compList,
+      actions,
+      el('details', { class: 'edit' }, el('summary', { text: 'Edit listing before deciding' }), ...editFields),
       el('div', { class: 'hint', text: `SKU ${p.sku} · draft ${c.action_id}` }),
-      el('div', { class: 'actions' }, approveBtn, saveBtn, rejectBtn),
       msg));
 }
 
@@ -295,6 +340,10 @@ async function load() {
     prob.hidden = !s.problem && s.connected;
     prob.textContent = s.problem || (!s.connected ? 'Not connected yet. In Terminal run: ecom-agent mp connect --scopes listing' : '');
     document.getElementById('agentRow').hidden = !s.agent_available;
+    const aBtn = document.getElementById('aBtn');
+    if (!s.agent_available && !aBtn.disabled) {
+      document.getElementById('aMsg').replaceChildren(el('div', { class: 'warn', text: 'Automatic analysis is off: add ANTHROPIC_API_KEY to your .env file, then restart the dashboard.' }));
+    }
     document.getElementById('pendCount').textContent = s.pending.length ? `(${s.pending.length})` : '';
     const pend = document.getElementById('pending');
     pend.replaceChildren(...(s.pending.length ? s.pending.map((c) => card(c, s.env)) : [el('div', { class: 'empty', text: 'No drafts waiting. Use “+ New item” to add one.' })]));
@@ -308,6 +357,22 @@ document.getElementById('refresh').onclick = load;
 document.getElementById('photosIn').addEventListener('change', (ev) => {
   const t = document.getElementById('thumbs'); t.replaceChildren();
   [...ev.target.files].slice(0, 24).forEach((f) => t.append(el('img', { src: URL.createObjectURL(f), alt: f.name })));
+});
+document.getElementById('aPhotos').addEventListener('change', (ev) => {
+  const t = document.getElementById('aThumbs'); t.replaceChildren();
+  [...ev.target.files].slice(0, 6).forEach((f) => t.append(el('img', { src: URL.createObjectURL(f), alt: f.name })));
+});
+document.getElementById('analyzeForm').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const btn = document.getElementById('aBtn'), box = document.getElementById('aMsg');
+  btn.disabled = true; btn.textContent = 'Analyzing… (about a minute)';
+  box.replaceChildren(el('div', { class: 'msg ok', text: 'Identifying the item, checking authenticity and researching prices…' }));
+  try {
+    const r = await api('/api/analyze', { method: 'POST', body: new FormData(ev.target) });
+    box.replaceChildren(el('div', { class: 'msg ok', text: `Done: the agent says ${r.verdict.replaceAll('_', ' ')}. Review the card below, then choose Pass or Buy & List.` }));
+    ev.target.reset(); document.getElementById('aThumbs').replaceChildren(); load();
+  } catch (e) { box.replaceChildren(el('div', { class: 'msg err', text: e.message })); }
+  finally { btn.disabled = false; btn.textContent = 'Analyze'; }
 });
 document.getElementById('newForm').addEventListener('submit', async (ev) => {
   ev.preventDefault();
