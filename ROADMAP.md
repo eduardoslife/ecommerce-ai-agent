@@ -11,7 +11,7 @@
 - [x] MCP server with read tools and propose-only write tools
 - [x] Human approval gate and audit log
 
-## Next: marketplace integration (waiting on developer account approval)
+## Now: marketplace integration (developer access approved)
 - [ ] Sandbox OAuth flow, tokens stored locally with owner-only permissions (built, testing now)
 - [ ] Connect the seller account with read-only scopes first
 - [ ] Pricer pulls comps from the Browse API instead of manual input
