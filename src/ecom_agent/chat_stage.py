@@ -85,6 +85,8 @@ def main(argv: list[str]) -> None:
     ap.add_argument("--path-map", help="MAC_PREFIX=MOUNT_PREFIX, for checking photos via a mount")
     ap.add_argument("--queue", help="approval queue file (default ~/.ecom_agent/pending.json)")
     a = ap.parse_args(argv)
+    from .marketplace.config import load_dotenv
+    load_dotenv()  # EBAY_ENV (test vs live account) and ledger settings
     report = json.load(sys.stdin if a.report == "-" else open(a.report))
     try:
         draft = build(report, a.price, a.notes, a.photos, a.sku)
