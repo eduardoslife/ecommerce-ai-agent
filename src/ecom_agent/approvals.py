@@ -127,6 +127,20 @@ def decide(ledger: Ledger, action_id: str, approve: bool, actor: str = "owner",
     return out
 
 
+def restore(ledger: Ledger, action_id: str, actor: str = "owner", queue: Path = QUEUE_FILE) -> dict:
+    """Undo a discard: put a rejected draft back in the queue. Logged as 'restored'."""
+    data = _load(queue)
+    item = data.get(action_id)
+    if not item or item["status"] != "rejected":
+        raise KeyError(f"no discarded draft {action_id!r}")
+    item["status"] = "pending"
+    item.pop("decided_at", None)
+    item["restored_at"] = _now()
+    _save(queue, data)
+    _log(ledger, action_id, item["action"], "restored", actor, {"sku": item["payload"].get("sku")})
+    return {"action_id": action_id, "status": "pending"}
+
+
 def history(queue: Path = QUEUE_FILE, limit: int = 50) -> list[dict]:
     """Decided actions, newest first, with any result (e.g. listing ID)."""
     done = [{"action_id": k, **v} for k, v in _load(queue).items() if v["status"] != "pending"]

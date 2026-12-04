@@ -134,7 +134,7 @@ ecom-agent approve <id>         # owner approval publishes it
 
 ### Automatic analysis
 
-Add photos and the price; the agent does the rest in one pass. A single Claude call (vision + web search) identifies the item, reports authenticity observations per checklist item, researches comparable prices, estimates shipping, picks a category and writes the listing. Plain code then scores the risk, works out fees and profit, and returns BUY, PASS or NEED MORE PHOTOS. The owner clicks **Pass** or **Buy & List**; that click is the approval.
+Add photos and the price; the agent does the rest in one pass. A single Claude call (vision + web search) identifies the item, reports authenticity observations per checklist item, researches comparable prices, estimates shipping, picks a category and writes the listing. Plain code then scores the risk, works out fees and profit, and returns BUY, PASS or NEED MORE PHOTOS. The owner clicks **Post listing** or **Don't list**; that click is the approval, and a discarded draft can be restored from History.
 
 ```bash
 ecom-agent analyze photo1.jpg photo2.jpg --price 100 --notes "tested, includes charger"

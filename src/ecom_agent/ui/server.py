@@ -119,7 +119,7 @@ def save_photos(folder_name: str, photos: list[tuple[str, bytes]]) -> list[str]:
 
 
 def analyze_and_stage(fields: dict, photos: list[tuple[str, bytes]], analyzer=None) -> dict:
-    """Photos + price (+ notes) -> agent analysis -> staged draft for Pass / Buy & List."""
+    """Photos + price (+ notes) -> agent analysis -> staged draft for Post listing / Don't list."""
     if not photos:
         raise ValueError("add at least one photo")
     try:
@@ -257,6 +257,9 @@ class Handler(BaseHTTPRequestHandler):
                 out = approvals.decide(led, body["action_id"], approve=(path == "/api/approve"),
                                        queue=approvals.QUEUE_FILE)
                 return self._json(200, out)
+            if path == "/api/restore":
+                body = json.loads(self._body() or b"{}")
+                return self._json(200, approvals.restore(led, body["action_id"], queue=approvals.QUEUE_FILE))
             if path == "/api/edit":
                 body = json.loads(self._body() or b"{}")
                 allowed = {"title", "description", "condition", "condition_notes", "price", "category_id"}
@@ -326,11 +329,13 @@ def serve(port: int = 8765, open_browser: bool = True, phone: bool = False, new_
     server = ThreadingHTTPServer(("0.0.0.0" if phone else "127.0.0.1", port), Handler)
     url = f"http://127.0.0.1:{port}/?t={Handler.token}"
     if phone:
-        phone_url = f"http://{lan_ip()}:{port}/?t={Handler.token}"
-        print(f"\nApproval dashboard running on your home Wi-Fi.\nThis computer: {url}\n"
-              f"iPhone (same Wi-Fi): {phone_url}\n\n"
+        from .autostart import links
+        phone_lines = "\n".join(f"iPhone, {n}: {u}" for n, u in links(port))
+        print(f"\nApproval dashboard running for your iPhone.\nThis computer: {url}\n"
+              f"{phone_lines}\n\n"
               "Send the iPhone link to yourself (AirDrop or Notes), open it in Safari, then\n"
-              "Share > Add to Home Screen. Keep the Mac awake: run with `caffeinate -i`.\n\nPress Control+C to stop.")
+              "Share > Add to Home Screen. Keep the Mac awake: run with `caffeinate -i`,\n"
+              "or set it up once with: ecom-agent ui --autostart on\n\nPress Control+C to stop.")
     else:
         print(f"\nApproval dashboard running on this computer only.\nOpen: {url}\n\nPress Control+C to stop.")
     if open_browser:

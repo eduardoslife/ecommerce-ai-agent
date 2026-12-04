@@ -4,8 +4,9 @@
   analyze <photos> --price N    automatic: verdict + listing draft from photos
   verdict ...                   photo to buy/pass verdict
   mp <command>                  marketplace: connect, status, setup, draft, test-listing
-  ui [--port 8765] [--phone] [--new-token]
-                                approval dashboard; --phone also opens it to your iPhone on home Wi-Fi
+  ui [--port 8765] [--phone] [--new-token] [--autostart on|off] [--link]
+                                approval dashboard; --phone opens it to your iPhone (Wi-Fi or Tailscale);
+                                --autostart on keeps it running; --link prints the iPhone links
   import <report.csv> [--summary-total N] [--commit]
                                 import an eBay Transaction report and reconcile
   report <profit|categories|sources|aging|month> [YYYY-MM]
@@ -45,8 +46,19 @@ def main(argv: list[str] | None = None) -> None:
         ap.add_argument("--port", type=int, default=8765)
         ap.add_argument("--phone", action="store_true", help="also reachable from your iPhone on the same Wi-Fi")
         ap.add_argument("--new-token", action="store_true", help="replace the saved phone link")
+        ap.add_argument("--no-browser", action="store_true", help="don't open a browser window")
+        ap.add_argument("--autostart", choices=["on", "off"], help="run the dashboard (phone mode) whenever you're logged in")
+        ap.add_argument("--link", action="store_true", help="print the iPhone links and exit")
         a = ap.parse_args(argv[1:])
-        return serve(a.port, phone=a.phone, new_token=a.new_token)
+        if a.autostart or a.link:
+            from .ui import autostart
+            if a.autostart:
+                print(autostart.turn_on(a.port) if a.autostart == "on" else autostart.turn_off())
+            if a.link or a.autostart == "on":
+                for name, url in autostart.links(a.port):
+                    print(f"{name}: {url}")
+            return None
+        return serve(a.port, open_browser=not a.no_browser, phone=a.phone, new_token=a.new_token)
     if argv[:1] == ["analyze"]:
         ap = argparse.ArgumentParser(prog="ecom-agent analyze", description="Photos + price -> verdict and staged listing draft")
         ap.add_argument("photos", nargs="+")

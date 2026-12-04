@@ -95,3 +95,26 @@ def test_saved_token_persists(tmp_path, monkeypatch):
     a = srv.saved_token(); assert srv.saved_token() == a
     assert (tmp_path / "ui-token").stat().st_mode & 0o077 == 0
     assert srv.saved_token(new=True) != a
+
+
+def test_restore_discarded_draft(tmp_path):
+    from ecom_agent import approvals
+    from ecom_agent.ledger.backends import CsvLedger
+    import pytest
+    led = CsvLedger(tmp_path)
+    q = tmp_path / "pending.json"
+    out = approvals.propose(led, "publish_listing", {"sku": "SBX-T1", "title": "Test item", "description": "d",
+                            "condition": "USED_GOOD", "price": 50, "category_id": "79839",
+                            "image_urls": ["https://example.com/a.jpg"]}, queue=q)
+    approvals.decide(led, out["action_id"], approve=False, queue=q)
+    assert approvals.restore(led, out["action_id"], queue=q)["status"] == "pending"
+    with pytest.raises(KeyError):
+        approvals.restore(led, out["action_id"], queue=q)  # only discarded drafts can be restored
+
+
+def test_autostart_plist_runs_phone_mode():
+    from ecom_agent.ui.autostart import plist_dict
+    d = plist_dict(8765, python="/x/.venv/bin/python")
+    assert d["ProgramArguments"][:3] == ["/usr/bin/caffeinate", "-i", "/x/.venv/bin/python"]
+    assert "--phone" in d["ProgramArguments"] and "--no-browser" in d["ProgramArguments"]
+    assert d["RunAtLoad"] and d["KeepAlive"]

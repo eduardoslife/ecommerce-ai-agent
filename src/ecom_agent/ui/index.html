@@ -11,6 +11,7 @@
   :root { --navy:#0B1F3A; --navy2:#17345F; --blue:#3A64A8; --orange:#F28C28; --green:#2FB37A; --red:#D9534F;
           --bg:#F4F6FA; --panel:#fff; --line:#E3E8F0; --muted:#5B6B82; --text:#13233D; }
   * { box-sizing: border-box; }
+  [hidden] { display:none !important; }
   body { margin:0; font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif; background:var(--bg); color:var(--text); }
   header { background:linear-gradient(135deg,var(--navy),var(--navy2)); color:#fff; padding:22px 28px; display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; }
   header h1 { margin:0; font-size:22px; font-weight:650; }
@@ -53,7 +54,7 @@
   .money .pos { color:var(--green); } .money .neg { color:var(--red); }
   .reasons { margin:0; padding-left:18px; font-size:12px; color:var(--muted); }
   .actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:4px; }
-  .actions .btn { white-space:nowrap; flex:1 1 auto; text-align:center; }
+  .actions .btn { white-space:normal; flex:1 1 auto; text-align:center; }
   .actions .btn.primary { flex:1 1 100%; }
   @media (max-width: 640px) {
     header { padding:16px 16px calc(16px + env(safe-area-inset-top,0px)); }
@@ -101,7 +102,7 @@
 
   <section class="new" id="analyzeBox">
     <h2 style="margin:0 0 4px;font-size:18px">Analyze a new item</h2>
-    <div class="hint" id="analyzeHint">Add photos and the price. The agent identifies it, checks authenticity, researches prices, estimates shipping and writes the listing. Then you choose Pass or Buy &amp; List.</div>
+    <div class="hint" id="analyzeHint">Add photos and the price. The agent identifies it, checks authenticity, researches prices, estimates shipping and writes the listing. Then you choose Post listing or Don’t list.</div>
     <form id="analyzeForm" class="newgrid">
       <div class="drop">
         <div><b>Photos</b> (front, back, labels or serial, any flaws)</div>
@@ -252,8 +253,9 @@ function card(c, env) {
   const cond = el('select', {}, ['NEW', 'NEW_OTHER', 'USED_EXCELLENT', 'USED_VERY_GOOD', 'USED_GOOD', 'USED_ACCEPTABLE', 'FOR_PARTS_OR_NOT_WORKING']
     .map((v) => el('option', { value: v, text: v.replaceAll('_', ' ').toLowerCase() })));
   cond.value = p.condition;
-  const approveBtn = el('button', { class: 'btn primary', text: env === 'production' ? 'Approve & publish LIVE' : 'Approve & publish' });
-  const rejectBtn = el('button', { class: 'btn danger', text: 'Reject' });
+  const postLabel = env === 'production' ? '✓ Post listing LIVE' : '✓ Post listing (test account)';
+  const approveBtn = el('button', { class: 'btn primary big', text: postLabel });
+  const rejectBtn = el('button', { class: 'btn danger', text: '✕ Don’t list · discard draft' });
   const saveBtn = el('button', { class: 'btn ghost', text: 'Save edits' });
 
   const changes = () => {
@@ -284,7 +286,13 @@ function card(c, env) {
       setTimeout(load, 1500);
     } catch (e) { show(e.message + ' Nothing was published; the draft is still pending.'); busy(false); }
   };
+  let armed = false;
   rejectBtn.onclick = async () => {
+    if (!armed) {  // two taps, so a slip of the thumb can't discard a draft
+      armed = true; rejectBtn.textContent = 'Tap again to discard';
+      setTimeout(() => { armed = false; rejectBtn.textContent = '✕ Don’t list · discard draft'; }, 4000);
+      return;
+    }
     busy(true);
     try { await api('/api/reject', { method: 'POST', body: JSON.stringify({ action_id: c.action_id }) }); load(); }
     catch (e) { show(e.message); busy(false); }
@@ -305,13 +313,8 @@ function card(c, env) {
   const ship = a.shipping_details ? el('div', { class: 'hint', text: `Shipping estimate: ${money(a.shipping_details.cost_usd || 0)}${a.shipping_details.package ? ' · ' + a.shipping_details.package : ''}${a.shipping_details.weight_lb ? ' · ' + a.shipping_details.weight_lb + ' lb' : ''}` }) : null;
   const asks = (a.photo_requests || []).length ? el('div', { class: 'warn', text: 'Photos that would help: ' + a.photo_requests.join('; ') }) : null;
   let actions;
-  if (auto) {
-    approveBtn.textContent = env === 'production' ? 'Buy & List LIVE' : 'Buy & List';
-    approveBtn.classList.add('big'); rejectBtn.textContent = 'Pass'; rejectBtn.className = 'btn big pass';
-    actions = el('div', { class: 'actions' }, rejectBtn, approveBtn);
-  } else {
-    actions = el('div', { class: 'actions' }, approveBtn, rejectBtn);
-  }
+  actions = el('div', { class: 'actions' }, approveBtn, rejectBtn,
+    el('div', { class: 'hint', style: 'flex-basis:100%', text: 'Post listing sends it to the marketplace. Don’t list keeps it off and moves it to History, where you can restore it.' }));
   return el('div', { class: 'card' },
     gallery(c.photos),
     el('div', { class: 'body' },
@@ -326,6 +329,12 @@ function card(c, env) {
       msg));
 }
 
+function restoreBtn(id) {
+  const b = el('button', { class: 'btn ghost', text: 'Restore' });
+  b.onclick = async () => { b.disabled = true; try { await api('/api/restore', { method: 'POST', body: JSON.stringify({ action_id: id }) }); load(); } catch (e) { b.textContent = e.message; } };
+  return b;
+}
+
 function history(rows) {
   if (!rows.length) return el('div', { class: 'empty', text: 'Nothing decided yet.' });
   return el('table', { class: 'hist' },
@@ -336,8 +345,9 @@ function history(rows) {
         el('td', { text: (r.decided_at || '').replace('T', ' ').slice(0, 16) }),
         el('td', { text: r.payload.title || r.payload.sku }),
         el('td', { text: r.payload.price != null ? money(r.payload.price) : '' }),
-        el('td', { class: 'st-' + r.status, text: r.status }),
-        el('td', {}, link ? el('a', { href: link, target: '_blank', rel: 'noopener', text: (r.result || {}).listing_id }) : '—'));
+        el('td', { class: 'st-' + r.status, text: r.status === 'approved' ? 'posted' : r.status === 'rejected' ? 'not listed' : r.status }),
+        el('td', {}, link ? el('a', { href: link, target: '_blank', rel: 'noopener', text: (r.result || {}).listing_id })
+          : r.status === 'rejected' ? restoreBtn(r.action_id) : '—'));
     })));
 }
 
@@ -355,8 +365,8 @@ async function load() {
     // No API key: analysis happens in the Claude app (no extra cost), so hide the form.
     document.getElementById('analyzeForm').hidden = !s.agent_available;
     document.getElementById('analyzeHint').textContent = s.agent_available
-      ? 'Add photos and the price. The agent identifies it, checks authenticity, researches prices, estimates shipping and writes the listing. Then you choose Pass or Buy & List.'
-      : 'Send photos and the price to Claude in the Claude app. The analyzed draft shows up below; then you choose Pass or Buy & List.';
+      ? 'Add photos and the price. The agent identifies it, checks authenticity, researches prices, estimates shipping and writes the listing. Then you choose Post listing or Don’t list.'
+      : 'Send photos and the price to Claude in the Claude app. The analyzed draft shows up below; then you choose Post listing or Don’t list.';
     document.getElementById('pendCount').textContent = s.pending.length ? `(${s.pending.length})` : '';
     const pend = document.getElementById('pending');
     pend.replaceChildren(...(s.pending.length ? s.pending.map((c) => card(c, s.env)) : [el('div', { class: 'empty', text: 'No drafts waiting. Use “+ New item” to add one.' })]));
@@ -382,7 +392,7 @@ document.getElementById('analyzeForm').addEventListener('submit', async (ev) => 
   box.replaceChildren(el('div', { class: 'msg ok', text: 'Identifying the item, checking authenticity and researching prices…' }));
   try {
     const r = await api('/api/analyze', { method: 'POST', body: new FormData(ev.target) });
-    box.replaceChildren(el('div', { class: 'msg ok', text: `Done: the agent says ${r.verdict.replaceAll('_', ' ')}. Review the card below, then choose Pass or Buy & List.` }));
+    box.replaceChildren(el('div', { class: 'msg ok', text: `Done: the agent says ${r.verdict.replaceAll('_', ' ')}. Review the card below, then choose Post listing or Don’t list.` }));
     ev.target.reset(); document.getElementById('aThumbs').replaceChildren(); load();
   } catch (e) { box.replaceChildren(el('div', { class: 'msg err', text: e.message })); }
   finally { btn.disabled = false; btn.textContent = 'Analyze'; }
