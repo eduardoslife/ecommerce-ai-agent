@@ -76,3 +76,22 @@ def test_analyze_stages_auto_draft(ui, monkeypatch):
     assert card["payload"]["analysis"]["source"] == "auto" and card["economics"]["cost"] == 100
     assert requests.post(f"{base}/api/analyze", headers=H, files=[("photos", ("c.jpg", b"x", "image/jpeg"))],
                          data={"price": ""}).status_code == 400
+
+
+def test_host_check_phone_mode():
+    from ecom_agent.ui.server import host_ok
+    assert host_ok("127.0.0.1:8765", False) and host_ok("localhost:8765", False)
+    assert not host_ok("192.168.1.20:8765", False)          # phone mode off: LAN refused
+    assert host_ok("192.168.1.20:8765", True)                # phone mode: LAN IP ok
+    assert host_ok("eduardos-mac.local:8765", True)
+    assert host_ok("mac.tail1234.ts.net:8765", True)
+    assert host_ok("[::1]:8765", False)
+    assert not host_ok("evil.example.com:8765", True)        # DNS rebinding refused
+
+
+def test_saved_token_persists(tmp_path, monkeypatch):
+    import ecom_agent.ui.server as srv
+    monkeypatch.setattr(srv, "STATE_DIR", tmp_path)
+    a = srv.saved_token(); assert srv.saved_token() == a
+    assert (tmp_path / "ui-token").stat().st_mode & 0o077 == 0
+    assert srv.saved_token(new=True) != a

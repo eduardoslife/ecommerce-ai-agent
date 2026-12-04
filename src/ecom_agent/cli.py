@@ -4,7 +4,8 @@
   analyze <photos> --price N    automatic: verdict + listing draft from photos
   verdict ...                   photo to buy/pass verdict
   mp <command>                  marketplace: connect, status, setup, draft, test-listing
-  ui [--port 8765]              approval dashboard in your browser (this computer only)
+  ui [--port 8765] [--phone] [--new-token]
+                                approval dashboard; --phone also opens it to your iPhone on home Wi-Fi
   import <report.csv> [--summary-total N] [--commit]
                                 import an eBay Transaction report and reconcile
   report <profit|categories|sources|aging|month> [YYYY-MM]
@@ -40,8 +41,12 @@ def main(argv: list[str] | None = None) -> None:
             raise SystemExit(f"Error: {e}")
     if argv[:1] == ["ui"]:
         from .ui.server import serve
-        port = int(argv[2]) if argv[1:2] == ["--port"] and len(argv) > 2 else 8765
-        return serve(port)
+        ap = argparse.ArgumentParser(prog="ecom-agent ui")
+        ap.add_argument("--port", type=int, default=8765)
+        ap.add_argument("--phone", action="store_true", help="also reachable from your iPhone on the same Wi-Fi")
+        ap.add_argument("--new-token", action="store_true", help="replace the saved phone link")
+        a = ap.parse_args(argv[1:])
+        return serve(a.port, phone=a.phone, new_token=a.new_token)
     if argv[:1] == ["analyze"]:
         ap = argparse.ArgumentParser(prog="ecom-agent analyze", description="Photos + price -> verdict and staged listing draft")
         ap.add_argument("photos", nargs="+")

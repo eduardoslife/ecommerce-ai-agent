@@ -188,6 +188,14 @@ Python · [Model Context Protocol](https://modelcontextprotocol.io) · Claude (A
 
 This tool is used only by its owner. It accesses the owner's own seller account data, stores it only on the owner's computer and in the owner's private Google Sheet, and shares it with no one. Sign-in tokens never leave the owner's machine. No buyer or third-party account data is collected or sold.
 
+### Use it from your iPhone
+
+```bash
+caffeinate -i ecom-agent ui --phone
+```
+
+Opens the same dashboard to your phone on your home Wi-Fi (keep the Mac awake with `caffeinate`). Open the printed iPhone link in Safari and choose **Share > Add to Home Screen**. The link carries a saved token; `--new-token` replaces it. Away from home, install Tailscale on both devices and use the Mac's Tailscale address instead.
+
 ## License
 
 Copyright © 2026 eduardoslife. All rights reserved.

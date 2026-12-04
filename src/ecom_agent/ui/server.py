@@ -6,20 +6,28 @@ risk and a profit breakdown, and lets the owner edit, approve or reject.
 Approve calls the same approval gate and audit log as the CLI.
 
 Safety:
-- Listens on 127.0.0.1 only; other devices can't reach it.
+- Listens on 127.0.0.1 only by default; other devices can't reach it.
+- `--phone` opts in to your home Wi-Fi so your iPhone can open it. It then
+  uses a saved token (kept in ~/.ecom_agent/ui-token, owner-only) so a Home
+  Screen shortcut keeps working; `--new-token` replaces it. Traffic on the
+  Wi-Fi is plain HTTP, so use it on a network you trust, or over Tailscale
+  when away from home.
 - Every request needs a random session token (printed at startup), so other
   websites open in the browser can't trigger an approval.
-- The Host header must be localhost, which blocks DNS-rebinding tricks.
+- The Host header must be localhost, an IP address, or a .local / .ts.net
+  name, which blocks DNS-rebinding tricks.
 - Photos are served only if they belong to a draft in the queue.
 """
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import mimetypes
 import os
 import re
 import secrets
+import socket
 import time
 import webbrowser
 from dataclasses import asdict
@@ -168,6 +176,7 @@ def create_draft(fields: dict, photos: list[tuple[str, bytes]]) -> dict:
 class Handler(BaseHTTPRequestHandler):
     token = ""
     port = 8765
+    phone = False
 
     def log_message(self, fmt, *args):  # quiet console
         pass
@@ -186,8 +195,7 @@ class Handler(BaseHTTPRequestHandler):
         self._send(code, json.dumps(obj, default=str).encode())
 
     def _allowed(self) -> bool:
-        host = (self.headers.get("Host") or "").split(":")[0]
-        if host not in ("127.0.0.1", "localhost"):
+        if not host_ok(self.headers.get("Host") or "", self.phone):
             return False
         q = parse_qs(urlparse(self.path).query)
         given = self.headers.get("X-Token") or (q.get("t") or [""])[0]
@@ -268,14 +276,63 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(400, {"error": str(e).strip('"')})
 
 
-def serve(port: int = 8765, open_browser: bool = True) -> None:
+def host_ok(host_header: str, phone: bool) -> bool:
+    """Local names only. With --phone, also IP addresses and .local / Tailscale
+    names. Arbitrary domain names are refused, which defeats DNS rebinding."""
+    h = host_header.strip().lower()
+    host = h[1:h.index("]")] if h.startswith("[") and "]" in h else h.split(":")[0]
+    if host in ("127.0.0.1", "localhost", "::1"):
+        return True
+    if not phone:
+        return False
+    try:
+        ipaddress.ip_address(host)
+        return True
+    except ValueError:
+        return host.endswith(".local") or host.endswith(".ts.net")
+
+
+def lan_ip() -> str:
+    """This computer's address on the Wi-Fi (no packets are sent)."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("10.255.255.255", 1))
+        return s.getsockname()[0]
+    except OSError:
+        return "127.0.0.1"
+    finally:
+        s.close()
+
+
+def saved_token(new: bool = False) -> str:
+    f = STATE_DIR / "ui-token"
+    if f.exists() and not new:
+        tok = f.read_text().strip()
+        if len(tok) >= 20:
+            return tok
+    f.parent.mkdir(parents=True, exist_ok=True)
+    tok = secrets.token_urlsafe(24)
+    f.write_text(tok)
+    f.chmod(0o600)
+    return tok
+
+
+def serve(port: int = 8765, open_browser: bool = True, phone: bool = False, new_token: bool = False) -> None:
     from ..marketplace.config import load_dotenv
     load_dotenv()
-    Handler.token = secrets.token_urlsafe(18)
+    Handler.token = saved_token(new_token) if phone else secrets.token_urlsafe(18)
     Handler.port = port
-    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    Handler.phone = phone
+    server = ThreadingHTTPServer(("0.0.0.0" if phone else "127.0.0.1", port), Handler)
     url = f"http://127.0.0.1:{port}/?t={Handler.token}"
-    print(f"\nApproval dashboard running on this computer only.\nOpen: {url}\n\nPress Control+C to stop.")
+    if phone:
+        phone_url = f"http://{lan_ip()}:{port}/?t={Handler.token}"
+        print(f"\nApproval dashboard running on your home Wi-Fi.\nThis computer: {url}\n"
+              f"iPhone (same Wi-Fi): {phone_url}\n\n"
+              "Send the iPhone link to yourself (AirDrop or Notes), open it in Safari, then\n"
+              "Share > Add to Home Screen. Keep the Mac awake: run with `caffeinate -i`.\n\nPress Control+C to stop.")
+    else:
+        print(f"\nApproval dashboard running on this computer only.\nOpen: {url}\n\nPress Control+C to stop.")
     if open_browser:
         try:
             webbrowser.open(url)
