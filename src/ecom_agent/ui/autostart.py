@@ -33,6 +33,7 @@ def plist_dict(port: int = 8765, python: str | None = None) -> dict:
         "RunAtLoad": True,
         "KeepAlive": True,
         "ThrottleInterval": 30,
+        "EnvironmentVariables": {"PYTHONUNBUFFERED": "1"},  # write the log as it happens
         "StandardOutPath": log,
         "StandardErrorPath": log,
     }
