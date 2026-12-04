@@ -201,3 +201,50 @@ def test_owner_can_edit_pending_draft(tmp_path):
     approvals.decide(led, p["action_id"], approve=False, queue=q)
     assert approvals.history(q)[0]["status"] == "rejected"
     assert [r["status"] for r in led.read("ActionLog")] == ["proposed", "edited", "rejected"]
+
+
+def test_condition_fits_category():
+    assert listing.fit_condition("USED_GOOD", {"1000", "1500", "3000", "7000"}) == "USED_EXCELLENT"  # plain "Used"
+    assert listing.fit_condition("USED_GOOD", {"3000", "4000", "5000"}) == "USED_GOOD"              # allowed as is
+    assert listing.fit_condition("USED_GOOD", None) == "USED_GOOD"                                    # can't check: unchanged
+    with pytest.raises(ValueError):
+        listing.fit_condition("USED_GOOD", {"1000"})
+
+
+def test_publish_uses_allowed_condition(cfg):
+    c = _connected_client(cfg, {
+        ("POST", "/oauth2/token"): TOKEN,  # application token for the Metadata API
+        ("GET", "/get_item_condition_policies"): Resp(200, {"itemConditionPolicies": [{"categoryId": "79839",
+            "itemConditions": [{"conditionId": "1000"}, {"conditionId": "3000"}, {"conditionId": "7000"}]}]}),
+        ("PUT", "/inventory_item/SKU-1"): Resp(204),
+        ("GET", "/offer"): Resp(200, {"offers": [{"offerId": "O9"}]}),
+        ("PUT", "/offer/O9"): Resp(204),
+        ("POST", "/offer/O9/publish"): Resp(200, {"listingId": "L9"}),
+    })
+    cfg.settings_file.write_text(json.dumps({"fulfillmentPolicyId": "F1", "paymentPolicyId": "P1",
+                                             "returnPolicyId": "R1", "merchantLocationKey": "k"}))
+    res = listing.publish(c, {**DRAFT, "condition": "USED_GOOD", "category_id": "79839"})
+    item = [x for x in c.http.calls if x["method"] == "PUT" and "inventory_item" in x["url"]][0]["json"]
+    assert item["condition"] == "USED_EXCELLENT"
+    assert res["condition_adjusted"] == {"from": "USED_GOOD", "to": "USED_EXCELLENT"}
+
+
+def test_publish_retries_with_plain_used_on_condition_error(cfg):
+    attempts = []
+    def publish_route(call):
+        attempts.append(call)
+        if len(attempts) == 1:
+            return Resp(400, {"errors": [{"errorId": 25021, "message": "condition id is invalid for the category"}]})
+        return Resp(200, {"listingId": "L10"})
+    c = _connected_client(cfg, {   # no Metadata route: the category check is unavailable
+        ("PUT", "/inventory_item/SKU-1"): Resp(204),
+        ("GET", "/offer"): Resp(200, {"offers": [{"offerId": "O10"}]}),
+        ("PUT", "/offer/O10"): Resp(204),
+        ("POST", "/offer/O10/publish"): publish_route,
+    })
+    cfg.settings_file.write_text(json.dumps({"fulfillmentPolicyId": "F1", "paymentPolicyId": "P1",
+                                             "returnPolicyId": "R1", "merchantLocationKey": "k"}))
+    res = listing.publish(c, {**DRAFT, "condition": "USED_GOOD"})
+    items = [x["json"]["condition"] for x in c.http.calls if x["method"] == "PUT" and "inventory_item" in x["url"]]
+    assert items == ["USED_GOOD", "USED_EXCELLENT"] and res["listing_id"] == "L10"
+    assert res["condition_adjusted"]["to"] == "USED_EXCELLENT"
