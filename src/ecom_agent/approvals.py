@@ -125,3 +125,34 @@ def decide(ledger: Ledger, action_id: str, approve: bool, actor: str = "owner",
     if result:
         out["result"] = result
     return out
+
+
+def history(queue: Path = QUEUE_FILE, limit: int = 50) -> list[dict]:
+    """Decided actions, newest first, with any result (e.g. listing ID)."""
+    done = [{"action_id": k, **v} for k, v in _load(queue).items() if v["status"] != "pending"]
+    return sorted(done, key=lambda r: r.get("decided_at", ""), reverse=True)[:limit]
+
+
+def update_pending(ledger: Ledger, action_id: str, changes: dict, actor: str = "owner",
+                   queue: Path = QUEUE_FILE) -> dict:
+    """Owner edits a staged draft before deciding. Re-validates and logs the edit."""
+    data = _load(queue)
+    item = data.get(action_id)
+    if not item or item["status"] != "pending":
+        raise KeyError(f"no pending action {action_id!r}")
+    merged = {**item["payload"], **changes}
+    tab, mode = ACTIONS[item["action"]]
+    if mode == "api":
+        from .marketplace.listing import validate_draft
+        problems = validate_draft(merged)
+    elif mode == "append":
+        problems = validate(tab, merged)
+    else:
+        problems = []
+    if problems:
+        raise ValueError("; ".join(problems))
+    item["payload"] = merged
+    item["edited_at"] = _now()
+    _save(queue, data)
+    _log(ledger, action_id, item["action"], "edited", actor, changes)
+    return {"action_id": action_id, "status": "pending"}

@@ -1,6 +1,8 @@
 """Lister: turn an approved draft into a live listing.
 
-A draft is plain data (title, condition, price, category, photos...). The
+A draft is plain data (title, condition, price, category, photos...).
+Photos are either hosted https URLs (`image_urls`) or files on this
+computer (`local_images`), which are uploaded only at approval. The
 agent can only *propose* it through the approval queue; `publish()` runs
 when the owner approves, in three calls:
   1. createOrReplaceInventoryItem  - the product record (by SKU)
@@ -12,11 +14,12 @@ Re-running for the same SKU updates the item instead of duplicating it.
 from __future__ import annotations
 
 from .client import MarketplaceClient, MarketplaceError
+from .media import check_photo, upload_photos
 from .seller_setup import INVENTORY, load_setup
 
 CONDITIONS = {"NEW", "LIKE_NEW", "NEW_OTHER", "USED_EXCELLENT", "USED_VERY_GOOD", "USED_GOOD",
               "USED_ACCEPTABLE", "FOR_PARTS_OR_NOT_WORKING", "CERTIFIED_REFURBISHED", "SELLER_REFURBISHED"}
-REQUIRED = ("sku", "title", "description", "condition", "price", "category_id", "image_urls")
+REQUIRED = ("sku", "title", "description", "condition", "price", "category_id")
 
 
 def validate_draft(d: dict) -> list[str]:
@@ -30,9 +33,18 @@ def validate_draft(d: dict) -> list[str]:
             problems.append("price must be positive")
     except (TypeError, ValueError):
         problems.append("price must be a number")
-    urls = d.get("image_urls") or []
+    urls, local = d.get("image_urls") or [], d.get("local_images") or []
+    if not urls and not local:
+        problems.append("add at least one photo")
     if any(not str(u).startswith("https://") for u in urls):
         problems.append("image URLs must start with https://")
+    for path in local:
+        try:
+            check_photo(path)
+        except ValueError as e:
+            problems.append(str(e))
+    if len(urls) + len(local) > 24:
+        problems.append("24 photos maximum")
     return problems
 
 
@@ -52,11 +64,13 @@ def publish(c: MarketplaceClient, d: dict) -> dict:
         raise ValueError("; ".join(problems))
     setup = load_setup(c)
     sku = d["sku"]
+    # Photos stay local until approval; upload them now and list the hosted URLs.
+    image_urls = upload_photos(c, d.get("local_images") or []) + list(d.get("image_urls") or [])
     c.put(f"{INVENTORY}/inventory_item/{sku}", {
         "availability": {"shipToLocationAvailability": {"quantity": int(d.get("quantity", 1))}},
         "condition": d["condition"],
         **({"conditionDescription": d["condition_notes"]} if d.get("condition_notes") else {}),
-        "product": {"title": d["title"], "description": d["description"], "imageUrls": list(d["image_urls"]),
+        "product": {"title": d["title"], "description": d["description"], "imageUrls": image_urls,
                     "aspects": {k: [str(v)] for k, v in (d.get("aspects") or {}).items()}},
     })
     offer = {
@@ -72,4 +86,6 @@ def publish(c: MarketplaceClient, d: dict) -> dict:
     else:
         offer_id = c.post(f"{INVENTORY}/offer", offer)["offerId"]
     listing_id = c.post(f"{INVENTORY}/offer/{offer_id}/publish")["listingId"]
-    return {"sku": sku, "offer_id": offer_id, "listing_id": listing_id, "env": c.cfg.env}
+    host = "https://sandbox.ebay.com" if c.cfg.env == "sandbox" else "https://www.ebay.com"
+    return {"sku": sku, "offer_id": offer_id, "listing_id": listing_id, "env": c.cfg.env,
+            "url": f"{host}/itm/{listing_id}", "photos": len(image_urls)}

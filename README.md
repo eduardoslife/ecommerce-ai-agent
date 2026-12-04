@@ -76,7 +76,7 @@ The real ledger covers January to November 2026: 85 orders, reconciled to e-comm
 git clone https://github.com/eduardoslife/ecommerce-ai-agent
 cd ecommerce-ai-agent
 pip install -e ".[dev]"
-pytest                                   # 24 tests
+pytest                                   # 29 tests
 
 # Import a marketplace transaction report and reconcile it
 ecom-agent import data/sample/marketplace_transaction_report_sample.csv
@@ -132,6 +132,14 @@ ecom-agent mp test-listing      # stages a sample listing; nothing is live yet
 ecom-agent approve <id>         # owner approval publishes it
 ```
 
+### Approval dashboard
+
+```bash
+ecom-agent ui      # opens the approval queue in your browser
+```
+
+Each draft shows its photos, the agent's verdict and authenticity risk, and a profit breakdown (list price, platform fees, shipping, item cost). Edit the title, price or description, then approve or reject. Drafts the agent flagged get a visible warning. The dashboard listens only on `127.0.0.1`, every request needs a per-session token, and photos stay on your computer until a listing is approved; only then are they uploaded to the marketplace's image host.
+
 Start in Sandbox (`EBAY_ENV=sandbox`). On a real account, connect with `--scopes readonly` first; `setup` then only reads your existing policies and never creates anything.
 
 ## Connect the real Google Sheet
@@ -150,7 +158,8 @@ src/ecom_agent/
   importers.py            marketplace transaction report import + reconciliation
   approvals.py            human approval gate + audit log
   ledger/                 schema, CSV and Google Sheets backends, reports
-  marketplace/            OAuth sign-in, seller setup, approval-gated listing
+  marketplace/            OAuth sign-in, seller setup, photo upload, approval-gated listing
+  ui/                     local approval dashboard (ecom-agent ui)
   mcp_server.py           MCP server (read tools + propose-only write tools)
   cli.py                  ecom-agent command
 data/checklists/          generic starter authenticity checklists

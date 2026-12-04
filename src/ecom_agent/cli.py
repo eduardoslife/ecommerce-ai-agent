@@ -3,6 +3,7 @@
   serve                         start the MCP server (stdio)
   verdict ...                   photo to buy/pass verdict
   mp <command>                  marketplace: connect, status, setup, draft, test-listing
+  ui [--port 8765]              approval dashboard in your browser (this computer only)
   import <report.csv> [--summary-total N] [--commit]
                                 import an eBay Transaction report and reconcile
   report <profit|categories|sources|aging|month> [YYYY-MM]
@@ -36,6 +37,10 @@ def main(argv: list[str] | None = None) -> None:
             return mp_main(argv[1:])
         except (RuntimeError, ValueError) as e:  # includes auth and API errors
             raise SystemExit(f"Error: {e}")
+    if argv[:1] == ["ui"]:
+        from .ui.server import serve
+        port = int(argv[2]) if argv[1:2] == ["--port"] and len(argv) > 2 else 8765
+        return serve(port)
     if argv[:1] == ["verdict"]:
         from .agent.verdict import main as verdict_main
         return verdict_main(argv[1:])

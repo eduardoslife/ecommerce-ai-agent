@@ -17,6 +17,8 @@
 - [ ] Pricer pulls comps from the Browse API instead of manual input
 - [ ] Daily sync of new orders, refunds and shipping labels into the ledger
 - [x] Lister: first listing published in Sandbox, only after owner approval
+- [x] Approval dashboard: review, edit, approve or reject drafts in the browser
+- [ ] Photo upload: built, verifying in Sandbox
 
 ## Then: evaluation and launch gate
 - [ ] Build an evaluation set from past inventory with known outcomes

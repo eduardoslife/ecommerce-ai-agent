@@ -152,7 +152,7 @@ def test_publish_runs_item_offer_publish(cfg):
     cfg.settings_file.write_text(json.dumps({"fulfillmentPolicyId": "F1", "paymentPolicyId": "P1",
                                              "returnPolicyId": "R1", "merchantLocationKey": "main-warehouse"}))
     res = listing.publish(c, DRAFT)
-    assert res == {"sku": "SKU-1", "offer_id": "O1", "listing_id": "L1", "env": "sandbox"}
+    assert res["listing_id"] == "L1" and res["url"] == "https://sandbox.ebay.com/itm/L1" and res["photos"] == 1
     offer = [x for x in c.http.calls if x["method"] == "POST" and x["url"].endswith("/offer")][0]["json"]
     assert offer["pricingSummary"]["price"] == {"value": "199.00", "currency": "USD"}
     assert offer["listingPolicies"]["returnPolicyId"] == "R1"
@@ -168,3 +168,36 @@ def test_listing_is_only_published_after_owner_approval(tmp_path):
     assert [r["status"] for r in led.read("ActionLog")] == ["proposed", "approved"]
     with pytest.raises(ValueError):
         approvals.propose(led, "publish_listing", {**DRAFT, "price": -5}, queue=q)
+
+
+def test_local_photos_upload_only_at_publish(cfg, tmp_path):
+    photo = tmp_path / "item.jpg"; photo.write_bytes(b"\xff\xd8fakejpeg")
+    d = {**DRAFT, "image_urls": [], "local_images": [str(photo)]}
+    assert listing.validate_draft(d) == []
+    assert "photo not found" in " ".join(listing.validate_draft({**d, "local_images": ["/nope.jpg"]}))
+    c = _connected_client(cfg, {
+        ("POST", "/create_image_from_file"): Resp(201, {"imageUrl": "https://i.ebayimg.com/x.jpg"}),
+        ("PUT", "/inventory_item/SKU-1"): Resp(204),
+        ("GET", "/offer"): Resp(200, {"offers": [{"offerId": "O7"}]}),
+        ("PUT", "/offer/O7"): Resp(204),
+        ("POST", "/offer/O7/publish"): Resp(200, {"listingId": "L7"}),
+    })
+    cfg.settings_file.write_text(json.dumps({"fulfillmentPolicyId": "F1", "paymentPolicyId": "P1",
+                                             "returnPolicyId": "R1", "merchantLocationKey": "k"}))
+    res = listing.publish(c, d)
+    item = [x for x in c.http.calls if x["method"] == "PUT" and "inventory_item" in x["url"]][0]["json"]
+    assert item["product"]["imageUrls"] == ["https://i.ebayimg.com/x.jpg"] and res["listing_id"] == "L7"
+    upload = [x for x in c.http.calls if "create_image_from_file" in x["url"]][0]
+    assert upload["url"].startswith("https://apim.sandbox.ebay.com") and "image" in upload["files"]
+
+
+def test_owner_can_edit_pending_draft(tmp_path):
+    led, q = CsvLedger(tmp_path / "led"), tmp_path / "q.json"
+    p = approvals.propose(led, "publish_listing", DRAFT, queue=q)
+    approvals.update_pending(led, p["action_id"], {"price": 149.99}, queue=q)
+    assert approvals.pending(q)[p["action_id"]]["payload"]["price"] == 149.99
+    with pytest.raises(ValueError):
+        approvals.update_pending(led, p["action_id"], {"price": -1}, queue=q)
+    approvals.decide(led, p["action_id"], approve=False, queue=q)
+    assert approvals.history(q)[0]["status"] == "rejected"
+    assert [r["status"] for r in led.read("ActionLog")] == ["proposed", "edited", "rejected"]

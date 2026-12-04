@@ -1,0 +1,58 @@
+"""Dashboard server: access control, state, edit and draft upload (no network)."""
+
+import json
+import threading
+
+import pytest
+import requests
+
+from ecom_agent import approvals
+
+
+@pytest.fixture
+def ui(tmp_path, monkeypatch):
+    monkeypatch.setenv("LEDGER_CSV_DIR", str(tmp_path / "ledger"))
+    monkeypatch.setattr(approvals, "QUEUE_FILE", tmp_path / "q.json")
+    from ecom_agent.ui import server
+    monkeypatch.setattr(server, "PHOTO_DIR", tmp_path / "photos")
+    monkeypatch.setattr(server, "_env", lambda: {"env": "sandbox", "connected": True})
+    server.Handler.token = "tok"
+    srv = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{srv.server_address[1]}", tmp_path
+    srv.shutdown()
+
+
+H = {"X-Token": "tok"}
+
+
+def test_requires_token_and_localhost_host(ui):
+    base, _ = ui
+    assert requests.get(f"{base}/api/state").status_code == 403
+    assert requests.get(f"{base}/api/state", headers={**H, "Host": "evil.example"}).status_code == 403
+    assert requests.post(f"{base}/api/approve", json={"action_id": "abc123"}).status_code == 403
+    assert requests.get(f"{base}/?t=tok").status_code == 200
+
+
+def test_draft_upload_edit_and_reject(ui):
+    base, tmp = ui
+    photo = tmp / "p.jpg"; photo.write_bytes(b"\xff\xd8jpeg")
+    r = requests.post(f"{base}/api/draft", headers=H, files=[("photos", ("p.jpg", photo.read_bytes(), "image/jpeg"))],
+                      data={"title": "Thing", "price": "30", "category_id": "139973", "description": "d",
+                            "condition": "USED_GOOD", "cost": "5", "shipping": "4", "comps": "28, 32"})
+    assert r.status_code == 200, r.text
+    aid = r.json()["action_id"]
+    state = requests.get(f"{base}/api/state", headers=H).json()
+    card = state["pending"][0]
+    assert card["economics"]["profit"] == round(30 - (30 * 0.136 + 0.40) - 4 - 5, 2)
+    assert requests.get(f"{base}{card['photos'][0]}?t=tok").content == b"\xff\xd8jpeg"
+    assert requests.post(f"{base}/api/edit", headers=H, json={"action_id": aid, "changes": {"price": "-1"}}).status_code == 400
+    assert requests.post(f"{base}/api/edit", headers=H, json={"action_id": aid, "changes": {"price": "35"}}).status_code == 200
+    assert requests.post(f"{base}/api/reject", headers=H, json={"action_id": aid}).json()["status"] == "rejected"
+    assert requests.get(f"{base}/api/state", headers=H).json()["history"][0]["payload"]["price"] == 35.0
+
+
+def test_photos_outside_queue_are_not_served(ui):
+    base, _ = ui
+    assert requests.get(f"{base}/photo/abcdef/0?t=tok").status_code == 404
+    assert requests.get(f"{base}/photo/../../etc/passwd?t=tok").status_code == 404

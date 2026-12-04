@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Approval Queue · E-commerce AI Agent</title>
+<style>
+  :root { --navy:#0B1F3A; --navy2:#17345F; --blue:#3A64A8; --orange:#F28C28; --green:#2FB37A; --red:#D9534F;
+          --bg:#F4F6FA; --panel:#fff; --line:#E3E8F0; --muted:#5B6B82; --text:#13233D; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif; background:var(--bg); color:var(--text); }
+  header { background:linear-gradient(135deg,var(--navy),var(--navy2)); color:#fff; padding:22px 28px; display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; }
+  header h1 { margin:0; font-size:22px; font-weight:650; }
+  header .sub { color:rgba(255,255,255,.7); font-size:13px; margin-top:3px; }
+  .env { font-weight:700; letter-spacing:.06em; font-size:12px; padding:7px 14px; border-radius:999px; }
+  .env.sandbox { background:rgba(255,255,255,.14); border:1px solid rgba(255,255,255,.35); }
+  .env.production { background:var(--red); }
+  .env.bad { background:#6b7280; }
+  main { max-width:1180px; margin:0 auto; padding:24px 20px 60px; }
+  .bar { display:flex; justify-content:space-between; align-items:center; margin:6px 0 16px; gap:12px; flex-wrap:wrap; }
+  .bar h2 { margin:0; font-size:18px; }
+  .btn { font:inherit; border:0; border-radius:10px; padding:10px 16px; font-weight:650; cursor:pointer; }
+  .btn.primary { background:var(--orange); color:var(--navy); }
+  .btn.ghost { background:#fff; border:1px solid var(--line); color:var(--text); }
+  .btn.danger { background:#fff; border:1px solid #f1c5c3; color:var(--red); }
+  .btn:disabled { opacity:.55; cursor:wait; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(340px,1fr)); gap:18px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; overflow:hidden; display:flex; flex-direction:column; }
+  .photos { position:relative; background:#0d1b30; aspect-ratio: 4/3; }
+  .photos img { width:100%; height:100%; object-fit:contain; display:block; }
+  .photos .nav { position:absolute; bottom:8px; right:8px; display:flex; gap:6px; }
+  .photos .nav button { border:0; border-radius:8px; padding:4px 9px; background:rgba(255,255,255,.85); cursor:pointer; font-weight:700; }
+  .photos .count { position:absolute; bottom:10px; left:10px; color:#fff; font-size:12px; background:rgba(0,0,0,.45); padding:3px 8px; border-radius:999px; }
+  .body { padding:14px 16px 16px; display:flex; flex-direction:column; gap:10px; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .badge { font-weight:800; letter-spacing:.06em; font-size:12px; padding:5px 11px; border-radius:999px; }
+  .badge.BUY { background:var(--green); color:#062A1B; }
+  .badge.PASS { background:var(--orange); color:var(--navy); }
+  .badge.NEED_MORE_PHOTOS { background:#E5E7EB; color:#111; }
+  .badge.none { background:#EEF2F7; color:var(--muted); }
+  .risk { font-size:12px; color:var(--muted); }
+  .risk b.low { color:var(--green); } .risk b.medium { color:#B7791F; } .risk b.high { color:var(--red); }
+  label.f { display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--muted); }
+  input, select, textarea { font:inherit; font-size:14px; border:1px solid var(--line); border-radius:9px; padding:8px 10px; color:var(--text); background:#fff; width:100%; }
+  textarea { min-height:70px; resize:vertical; }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .money { background:#F7F9FC; border:1px solid var(--line); border-radius:10px; padding:10px 12px; font-size:13px; }
+  .money .l { display:flex; justify-content:space-between; padding:2px 0; font-variant-numeric:tabular-nums; }
+  .money .l.total { border-top:1px solid var(--line); margin-top:4px; padding-top:6px; font-weight:750; }
+  .money .pos { color:var(--green); } .money .neg { color:var(--red); }
+  .reasons { margin:0; padding-left:18px; font-size:12px; color:var(--muted); }
+  .actions { display:flex; gap:8px; margin-top:4px; }
+  .actions .btn { white-space:nowrap; }
+  .actions .btn.primary { flex:1; }
+  .warn { font-size:12px; background:#FFF4E5; color:#8a4b00; border:1px solid #FBD9A8; border-radius:9px; padding:7px 10px; }
+  .msg { font-size:13px; padding:8px 10px; border-radius:9px; }
+  .msg.err { background:#FDECEC; color:#8a1f1c; } .msg.ok { background:#E8F7EF; color:#0f5a36; }
+  .empty { background:#fff; border:1px dashed var(--line); border-radius:14px; padding:28px; text-align:center; color:var(--muted); }
+  details.new { background:#fff; border:1px solid var(--line); border-radius:14px; padding:14px 18px; margin-bottom:22px; }
+  details.new summary { cursor:pointer; font-weight:700; }
+  .newgrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:12px; margin-top:14px; }
+  .drop { border:2px dashed #c8d2e3; border-radius:12px; padding:18px; text-align:center; color:var(--muted); background:#FAFBFD; }
+  .thumbs { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
+  .thumbs img { width:56px; height:56px; object-fit:cover; border-radius:8px; border:1px solid var(--line); }
+  table.hist { width:100%; border-collapse:collapse; background:#fff; border:1px solid var(--line); border-radius:12px; overflow:hidden; font-size:13px; }
+  table.hist th, table.hist td { text-align:left; padding:9px 12px; border-bottom:1px solid var(--line); }
+  table.hist th { color:var(--muted); font-weight:600; background:#F7F9FC; }
+  .st-approved { color:var(--green); font-weight:700; } .st-rejected { color:var(--red); font-weight:700; }
+  a { color:var(--blue); }
+  .hint { font-size:12px; color:var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Approval Queue</h1>
+    <div class="sub">E-commerce AI Agent · nothing goes live until you approve it</div>
+  </div>
+  <div id="env" class="env bad">LOADING</div>
+</header>
+
+<main>
+  <div id="envProblem" class="msg err" hidden></div>
+
+  <details class="new" id="newBox">
+    <summary>+ New item</summary>
+    <form id="newForm">
+      <div class="newgrid">
+        <div>
+          <div class="drop">
+            <div><b>Photos</b> (first photo is the main one)</div>
+            <input type="file" name="photos" id="photosIn" accept="image/*" multiple style="margin-top:8px">
+            <div class="thumbs" id="thumbs"></div>
+          </div>
+          <label class="f" style="margin-top:10px">What you paid ($)<input name="cost" inputmode="decimal" placeholder="10.00"></label>
+          <label class="f">Shipping cost estimate ($)<input name="shipping" inputmode="decimal" placeholder="5.00"></label>
+          <label class="f">Price comps (comma separated)<input name="comps" placeholder="60, 65, 89.96"></label>
+          <label class="f" id="agentRow" hidden><span><input type="checkbox" name="run_agent" value="1" style="width:auto"> Run the AI agent on the first photo (identify + verdict)</span></label>
+        </div>
+        <div>
+          <label class="f">Title (max 80)<input name="title" maxlength="80" required></label>
+          <div class="two">
+            <label class="f">List price ($)<input name="price" inputmode="decimal" required></label>
+            <label class="f">Category ID<input name="category_id" required placeholder="139973"></label>
+          </div>
+          <div class="hint">Common: 139973 video games · 79839 car audio processors · 15230 film cameras · 112529 headphones</div>
+          <label class="f">Condition
+            <select name="condition">
+              <option value="NEW">New</option><option value="NEW_OTHER">New other (open box)</option>
+              <option value="USED_EXCELLENT" selected>Used</option><option value="USED_VERY_GOOD">Used, very good</option>
+              <option value="USED_GOOD">Used, good</option><option value="USED_ACCEPTABLE">Used, acceptable</option>
+              <option value="FOR_PARTS_OR_NOT_WORKING">For parts / not working</option>
+            </select></label>
+          <label class="f">Condition notes<input name="condition_notes"></label>
+        </div>
+        <div>
+          <label class="f">Description<textarea name="description" required></textarea></label>
+          <label class="f">Item details (one per line, Name=Value)<textarea name="aspects" placeholder="Brand=Nintendo&#10;Platform=Nintendo Game Boy"></textarea></label>
+          <label class="f">Agent notes (optional)<input name="notes" placeholder="Authenticity notes, verdict, etc."></label>
+          <div class="actions"><button class="btn primary" type="submit" id="newBtn">Stage draft for approval</button></div>
+          <div id="newMsg"></div>
+        </div>
+      </div>
+    </form>
+  </details>
+
+  <div class="bar"><h2>Waiting for your approval <span id="pendCount" class="hint"></span></h2>
+    <button class="btn ghost" id="refresh">Refresh</button></div>
+  <div id="pending" class="grid"></div>
+
+  <div class="bar" style="margin-top:34px"><h2>History</h2></div>
+  <div id="history"></div>
+</main>
+
+<script>
+const TOKEN = new URLSearchParams(location.search).get('t') || '';
+const money = (v) => (v < 0 ? '−$' : '$') + Math.abs(Number(v)).toFixed(2);
+const el = (tag, attrs = {}, ...kids) => {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'class') n.className = v; else if (k === 'text') n.textContent = v;
+    else if (k.startsWith('on')) n.addEventListener(k.slice(2), v); else n.setAttribute(k, v);
+  }
+  kids.flat().forEach((c) => c != null && n.append(c instanceof Node ? c : document.createTextNode(String(c))));
+  return n;
+};
+const photoSrc = (u) => u.startsWith('/photo/') ? `${u}?t=${encodeURIComponent(TOKEN)}` : u;
+const safeLink = (u) => /^https:\/\//.test(u || '') ? u : null;
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, { ...opts, headers: { ...(opts.headers || {}), 'X-Token': TOKEN } });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body.error || `Request failed (${r.status})`);
+  return body;
+}
+
+function moneyBox(e) {
+  if (!e) return el('div', { class: 'hint', text: 'Add a list price to see the profit breakdown.' });
+  const line = (label, v, cls = '') => el('div', { class: 'l ' + cls }, el('span', { text: label }), el('span', { text: v }));
+  return el('div', { class: 'money' },
+    line('List price', money(e.price)),
+    line('Platform fees (fixed 13.6% + $0.40)', '−' + money(e.platform_fees)),
+    line('Shipping', '−' + money(e.shipping)),
+    line('What you paid', '−' + money(e.cost)),
+    el('div', { class: 'l total' }, el('span', { text: 'Profit' }),
+      el('span', { class: e.profit >= 0 ? 'pos' : 'neg', text: money(e.profit) + (e.roi_pct != null ? `  (${e.roi_pct}% return)` : '') })),
+    el('div', { class: 'hint', style: 'margin-top:4px', text: `Most to pay for a $${e.target_profit} profit at this price: ${money(e.max_buy_for_target)}` }));
+}
+
+function verdictRow(p) {
+  const v = (p.analysis || {}).verdict;
+  const row = el('div', { class: 'row' });
+  if (v) {
+    row.append(el('span', { class: 'badge ' + v.decision, text: v.decision.replaceAll('_', ' ') }),
+      el('span', { class: 'risk' }, 'Authenticity risk ', el('b', { class: v.risk_level, text: `${v.risk_level} (${v.risk_score}/100)` })));
+  } else {
+    row.append(el('span', { class: 'badge none', text: 'NO AGENT VERDICT' }));
+  }
+  if (v && (v.decision !== 'BUY' || v.risk_level === 'high')) {
+    return el('div', {}, row, el('div', { class: 'warn', style: 'margin-top:8px',
+      text: v.risk_level === 'high' ? 'The agent flagged high authenticity risk. Approve only if you have verified it yourself.'
+                                    : 'The agent did not recommend this as a buy. Check the reasons below before approving.' }));
+  }
+  return row;
+}
+
+function reasons(p) {
+  const a = p.analysis || {};
+  const items = [...(((a.verdict || {}).reasons) || [])];
+  if (a.notes) items.push(a.notes);
+  if ((a.comps || []).length) items.push(`Comps: ${a.comps.map((c) => '$' + c).join(', ')}`);
+  return items.length ? el('ul', { class: 'reasons' }, items.map((t) => el('li', { text: t }))) : null;
+}
+
+function gallery(photos) {
+  const box = el('div', { class: 'photos' });
+  if (!photos.length) { box.append(el('div', { class: 'count', text: 'No photos' })); return box; }
+  let i = 0;
+  const img = el('img', { alt: 'Item photo', src: photoSrc(photos[0]) });
+  const count = el('div', { class: 'count', text: `1 / ${photos.length}` });
+  const go = (d) => { i = (i + d + photos.length) % photos.length; img.src = photoSrc(photos[i]); count.textContent = `${i + 1} / ${photos.length}`; };
+  box.append(img, count);
+  if (photos.length > 1) box.append(el('div', { class: 'nav' }, el('button', { onclick: () => go(-1), text: '‹' }), el('button', { onclick: () => go(1), text: '›' })));
+  return box;
+}
+
+function card(c, env) {
+  const p = c.payload;
+  const msg = el('div');
+  const f = {
+    title: el('input', { value: p.title || '', maxlength: '80' }),
+    price: el('input', { value: p.price ?? '', inputmode: 'decimal' }),
+    category_id: el('input', { value: p.category_id || '' }),
+    description: el('textarea', {}),
+  };
+  f.description.value = p.description || '';
+  const cond = el('select', {}, ['NEW', 'NEW_OTHER', 'USED_EXCELLENT', 'USED_VERY_GOOD', 'USED_GOOD', 'USED_ACCEPTABLE', 'FOR_PARTS_OR_NOT_WORKING']
+    .map((v) => el('option', { value: v, text: v.replaceAll('_', ' ').toLowerCase() })));
+  cond.value = p.condition;
+  const approveBtn = el('button', { class: 'btn primary', text: env === 'production' ? 'Approve & publish LIVE' : 'Approve & publish' });
+  const rejectBtn = el('button', { class: 'btn danger', text: 'Reject' });
+  const saveBtn = el('button', { class: 'btn ghost', text: 'Save edits' });
+
+  const changes = () => {
+    const ch = {};
+    if (f.title.value !== (p.title || '')) ch.title = f.title.value;
+    if (String(f.price.value) !== String(p.price ?? '')) ch.price = f.price.value;
+    if (f.category_id.value !== (p.category_id || '')) ch.category_id = f.category_id.value;
+    if (f.description.value !== (p.description || '')) ch.description = f.description.value;
+    if (cond.value !== p.condition) ch.condition = cond.value;
+    return ch;
+  };
+  const busy = (b) => [approveBtn, rejectBtn, saveBtn].forEach((x) => (x.disabled = b));
+  const show = (text, ok) => { msg.replaceChildren(el('div', { class: 'msg ' + (ok ? 'ok' : 'err'), text })); };
+
+  saveBtn.onclick = async () => {
+    const ch = changes(); if (!Object.keys(ch).length) return show('No changes to save.', true);
+    busy(true);
+    try { await api('/api/edit', { method: 'POST', body: JSON.stringify({ action_id: c.action_id, changes: ch }) }); show('Saved.', true); load(); }
+    catch (e) { show(e.message); } finally { busy(false); }
+  };
+  approveBtn.onclick = async () => {
+    if (Object.keys(changes()).length) return show('You have unsaved edits. Click “Save edits” first, then approve.');
+    busy(true); show('Publishing… uploading photos and creating the listing.', true);
+    try {
+      const r = await api('/api/approve', { method: 'POST', body: JSON.stringify({ action_id: c.action_id }) });
+      const link = safeLink((r.result || {}).url);
+      msg.replaceChildren(el('div', { class: 'msg ok' }, 'Published! ', link ? el('a', { href: link, target: '_blank', rel: 'noopener', text: 'View listing' }) : ''));
+      setTimeout(load, 1500);
+    } catch (e) { show(e.message + ' Nothing was published; the draft is still pending.'); busy(false); }
+  };
+  rejectBtn.onclick = async () => {
+    busy(true);
+    try { await api('/api/reject', { method: 'POST', body: JSON.stringify({ action_id: c.action_id }) }); load(); }
+    catch (e) { show(e.message); busy(false); }
+  };
+
+  return el('div', { class: 'card' },
+    gallery(c.photos),
+    el('div', { class: 'body' },
+      verdictRow(p),
+      el('label', { class: 'f' }, 'Title', f.title),
+      el('div', { class: 'two' }, el('label', { class: 'f' }, 'List price ($)', f.price), el('label', { class: 'f' }, 'Category ID', f.category_id)),
+      el('label', { class: 'f' }, 'Condition', cond),
+      el('label', { class: 'f' }, 'Description', f.description),
+      moneyBox(c.economics),
+      reasons(p),
+      el('div', { class: 'hint', text: `SKU ${p.sku} · draft ${c.action_id}` }),
+      el('div', { class: 'actions' }, approveBtn, saveBtn, rejectBtn),
+      msg));
+}
+
+function history(rows) {
+  if (!rows.length) return el('div', { class: 'empty', text: 'Nothing decided yet.' });
+  return el('table', { class: 'hist' },
+    el('thead', {}, el('tr', {}, ['When', 'Item', 'Price', 'Decision', 'Listing'].map((h) => el('th', { text: h })))),
+    el('tbody', {}, rows.map((r) => {
+      const link = safeLink((r.result || {}).url);
+      return el('tr', {},
+        el('td', { text: (r.decided_at || '').replace('T', ' ').slice(0, 16) }),
+        el('td', { text: r.payload.title || r.payload.sku }),
+        el('td', { text: r.payload.price != null ? money(r.payload.price) : '' }),
+        el('td', { class: 'st-' + r.status, text: r.status }),
+        el('td', {}, link ? el('a', { href: link, target: '_blank', rel: 'noopener', text: (r.result || {}).listing_id }) : '—'));
+    })));
+}
+
+async function load() {
+  try {
+    const s = await api('/api/state');
+    const envEl = document.getElementById('env');
+    envEl.className = 'env ' + (s.env === 'sandbox' ? 'sandbox' : s.env === 'production' ? 'production' : 'bad');
+    envEl.textContent = s.env === 'production' ? 'LIVE ACCOUNT' : s.env.toUpperCase();
+    const prob = document.getElementById('envProblem');
+    prob.hidden = !s.problem && s.connected;
+    prob.textContent = s.problem || (!s.connected ? 'Not connected yet. In Terminal run: ecom-agent mp connect --scopes listing' : '');
+    document.getElementById('agentRow').hidden = !s.agent_available;
+    document.getElementById('pendCount').textContent = s.pending.length ? `(${s.pending.length})` : '';
+    const pend = document.getElementById('pending');
+    pend.replaceChildren(...(s.pending.length ? s.pending.map((c) => card(c, s.env)) : [el('div', { class: 'empty', text: 'No drafts waiting. Use “+ New item” to add one.' })]));
+    document.getElementById('history').replaceChildren(history(s.history));
+  } catch (e) {
+    document.getElementById('pending').replaceChildren(el('div', { class: 'msg err', text: e.message }));
+  }
+}
+
+document.getElementById('refresh').onclick = load;
+document.getElementById('photosIn').addEventListener('change', (ev) => {
+  const t = document.getElementById('thumbs'); t.replaceChildren();
+  [...ev.target.files].slice(0, 24).forEach((f) => t.append(el('img', { src: URL.createObjectURL(f), alt: f.name })));
+});
+document.getElementById('newForm').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const btn = document.getElementById('newBtn'), box = document.getElementById('newMsg');
+  btn.disabled = true; box.replaceChildren(el('div', { class: 'msg ok', text: 'Staging draft…' }));
+  try {
+    const r = await api('/api/draft', { method: 'POST', body: new FormData(ev.target) });
+    box.replaceChildren(el('div', { class: 'msg ok', text: `Draft ${r.action_id} staged. Review it below, then approve.` }));
+    ev.target.reset(); document.getElementById('thumbs').replaceChildren(); load();
+  } catch (e) { box.replaceChildren(el('div', { class: 'msg err', text: e.message })); }
+  finally { btn.disabled = false; }
+});
+load();
+</script>
+</body>
+</html>

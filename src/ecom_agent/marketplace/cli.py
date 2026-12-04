@@ -5,6 +5,7 @@
   setup                                find (or, in Sandbox, create) policies and location
   draft  ...                           propose a listing for owner approval
   test-listing                         Sandbox only: propose a sample listing
+Tip: run `ecom-agent ui` to review and approve drafts in your browser.
   disconnect                           delete local tokens
 """
 
@@ -14,6 +15,7 @@ import argparse
 import json
 import time
 import webbrowser
+from pathlib import Path
 
 from .. import approvals
 from ..ledger.backends import ledger_from_env
@@ -65,7 +67,8 @@ def _draft_from_args(a) -> dict:
     aspects = dict(kv.split("=", 1) for kv in (a.aspect or []))
     return {"sku": a.sku, "title": a.title, "description": a.description, "condition": a.condition,
             "condition_notes": a.notes, "price": a.price, "category_id": a.category,
-            "image_urls": a.image or [], "aspects": aspects, "quantity": a.quantity}
+            "image_urls": a.image or [], "local_images": [str(Path(p).expanduser().resolve()) for p in (a.photo or [])],
+            "aspects": aspects, "quantity": a.quantity}
 
 
 def main(argv: list[str]) -> None:
@@ -84,6 +87,7 @@ def main(argv: list[str]) -> None:
     d.add_argument("--condition", default="USED_EXCELLENT"); d.add_argument("--notes")
     d.add_argument("--price", type=float); d.add_argument("--category")
     d.add_argument("--image", action="append", help="https photo URL (repeat for more)")
+    d.add_argument("--photo", action="append", help="photo file on this computer, uploaded at approval (repeatable)")
     d.add_argument("--aspect", action="append", help="item specific, e.g. Brand=Canon (repeatable)")
     d.add_argument("--quantity", type=int, default=1)
     a = p.parse_args(argv)
