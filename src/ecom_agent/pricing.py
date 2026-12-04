@@ -83,7 +83,12 @@ def max_buy_price(
     target_profit: float,
     shipping_cost: float = 0.0,
     fee_model: FeeModel | None = None,
+    min_roi: float = 0.0,
 ) -> float:
-    """Highest price you can pay and still clear the target profit."""
+    """Highest price you can pay and still clear BOTH the target profit and
+    the minimum return on cost (profit >= min_roi x cost)."""
     fm = fee_model or FeeModel()
-    return round(max(0.0, expected_sale - fm.fees(expected_sale) - shipping_cost - target_profit), 2)
+    take_home = expected_sale - fm.fees(expected_sale) - shipping_cost
+    by_profit = take_home - target_profit
+    by_roi = take_home / (1 + min_roi)
+    return round(max(0.0, min(by_profit, by_roi)), 2)

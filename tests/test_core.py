@@ -26,6 +26,10 @@ def test_net_profit_and_max_buy_are_consistent():
     ceiling = max_buy_price(300, target_profit=50, shipping_cost=20, fee_model=fm)
     assert ceiling == 200.0
     assert net_profit(300, ceiling, shipping_cost=20, fee_model=fm) == 50.0
+    # with a 30% minimum return the ceiling drops so both targets hold
+    c2 = max_buy_price(625, 40, shipping_cost=15, min_roi=0.30)
+    p2 = net_profit(625, c2, shipping_cost=15)
+    assert p2 >= 40 and p2 >= 0.30 * c2 - 0.01 and c2 < 484
 
 
 def test_comp_stats_flags_thin_data_and_trims_outliers():

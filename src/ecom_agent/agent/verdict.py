@@ -119,7 +119,7 @@ def decide(
     expected = stats.median
     profit = net_profit(expected, asking_price, shipping_cost=shipping_cost, fee_model=fee_model)
     r = roi(profit, asking_price)
-    ceiling = max_buy_price(expected, min_profit, shipping_cost=shipping_cost, fee_model=fee_model)
+    ceiling = max_buy_price(expected, min_profit, shipping_cost=shipping_cost, fee_model=fee_model, min_roi=min_roi)
 
     reasons: list[str] = []
     if identification.get("identification_confidence", 0) < 0.7:
