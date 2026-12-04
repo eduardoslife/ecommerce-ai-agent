@@ -13,6 +13,7 @@ dependencies = [
     "mcp>=2.0",
     "anthropic>=0.40",
     "gspread>=6.0",
+    "requests>=2.31",
 ]
 
 [project.optional-dependencies]

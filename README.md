@@ -76,7 +76,7 @@ The real ledger covers January to November 2026: 85 orders, reconciled to e-comm
 git clone https://github.com/eduardoslife/ecommerce-ai-agent
 cd ecommerce-ai-agent
 pip install -e ".[dev]"
-pytest                                   # 14 tests
+pytest                                   # 24 tests
 
 # Import a marketplace transaction report and reconcile it
 ecom-agent import data/sample/marketplace_transaction_report_sample.csv
@@ -120,6 +120,20 @@ Add it to Claude Desktop or Claude Code (see [docs/claude_desktop_config.example
 |---|---|
 | `list_inventory`, `profit_by_item`, `return_by_category`, `best_sourcing_channels`, `inventory_aging`, `monthly_summary`, `evaluate_deal`, `pending_approvals` | `propose_purchase`, `propose_expense`, `propose_mark_listed` |
 
+## Connect to the marketplace
+
+Sign-in uses OAuth: the owner signs in on the marketplace's own page and approves specific permissions. The app never sees the password, tokens stay in `~/.ecom_agent/` with owner-only file permissions, and access can be revoked anytime.
+
+```bash
+cp .env.example .env            # fill in your keys (never commit this file)
+ecom-agent mp connect --scopes listing   # Sandbox: sign in with your test user
+ecom-agent mp setup             # business policies + inventory location
+ecom-agent mp test-listing      # stages a sample listing; nothing is live yet
+ecom-agent approve <id>         # owner approval publishes it
+```
+
+Start in Sandbox (`EBAY_ENV=sandbox`). On a real account, connect with `--scopes readonly` first; `setup` then only reads your existing policies and never creates anything.
+
 ## Connect the real Google Sheet
 
 1. Create a Google Cloud service account and download its JSON key.
@@ -136,6 +150,7 @@ src/ecom_agent/
   importers.py            marketplace transaction report import + reconciliation
   approvals.py            human approval gate + audit log
   ledger/                 schema, CSV and Google Sheets backends, reports
+  marketplace/            OAuth sign-in, seller setup, approval-gated listing
   mcp_server.py           MCP server (read tools + propose-only write tools)
   cli.py                  ecom-agent command
 data/checklists/          generic starter authenticity checklists
@@ -148,6 +163,10 @@ tests/                    unit tests
 ## Built with
 
 Python · [Model Context Protocol](https://modelcontextprotocol.io) · Claude (Anthropic API) · Google Sheets API · Claude Code
+
+## Privacy
+
+This tool is used only by its owner. It accesses the owner's own seller account data, stores it only on the owner's computer and in the owner's private Google Sheet, and shares it with no one. Sign-in tokens never leave the owner's machine. No buyer or third-party account data is collected or sold.
 
 ## License
 

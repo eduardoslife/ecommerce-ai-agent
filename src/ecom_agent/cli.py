@@ -2,6 +2,7 @@
 
   serve                         start the MCP server (stdio)
   verdict ...                   photo to buy/pass verdict
+  mp <command>                  marketplace: connect, status, setup, draft, test-listing
   import <report.csv> [--summary-total N] [--commit]
                                 import an eBay Transaction report and reconcile
   report <profit|categories|sources|aging|month> [YYYY-MM]
@@ -29,6 +30,12 @@ def main(argv: list[str] | None = None) -> None:
     if argv[:1] == ["serve"]:
         from .mcp_server import run
         return run()
+    if argv[:1] == ["mp"]:
+        from .marketplace.cli import main as mp_main
+        try:
+            return mp_main(argv[1:])
+        except (RuntimeError, ValueError) as e:  # includes auth and API errors
+            raise SystemExit(f"Error: {e}")
     if argv[:1] == ["verdict"]:
         from .agent.verdict import main as verdict_main
         return verdict_main(argv[1:])
@@ -70,7 +77,10 @@ def main(argv: list[str] | None = None) -> None:
     elif a.cmd == "pending":
         _print(approvals.pending())
     else:
-        _print(approvals.decide(led, a.action_id, approve=(a.cmd == "approve")))
+        try:
+            _print(approvals.decide(led, a.action_id, approve=(a.cmd == "approve")))
+        except (RuntimeError, ValueError, KeyError) as e:
+            raise SystemExit(f"Error: {e}. Nothing was published; the draft is still pending.")
 
 
 if __name__ == "__main__":

@@ -12,11 +12,11 @@
 - [x] Human approval gate and audit log
 
 ## Next: marketplace integration (waiting on developer account approval)
-- [ ] Sandbox OAuth flow, tokens kept in a secrets store
+- [ ] Sandbox OAuth flow, tokens stored locally with owner-only permissions (built, testing now)
 - [ ] Connect the seller account with read-only scopes first
 - [ ] Pricer pulls comps from the Browse API instead of manual input
 - [ ] Daily sync of new orders, refunds and shipping labels into the ledger
-- [ ] Lister agent: draft listings through the Sell Inventory API, publish only after approval
+- [ ] Lister: listing drafts publish only after owner approval (built, testing in Sandbox)
 
 ## Then: evaluation and launch gate
 - [ ] Build an evaluation set from past inventory with known outcomes

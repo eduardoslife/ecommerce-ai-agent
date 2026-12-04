@@ -26,7 +26,19 @@ ACTIONS = {
     "record_sale": ("Sales", "append"),
     "log_expense": ("Expenses", "append"),
     "update_item": ("Inventory", "update"),
+    "publish_listing": ("Marketplace", "api"),
 }
+
+
+def _publish_listing(payload: dict) -> dict:
+    """Default executor for publish_listing: runs only after owner approval."""
+    from .marketplace.client import MarketplaceClient
+    from .marketplace.config import config_from_env
+    from .marketplace.listing import publish
+    return publish(MarketplaceClient(config_from_env()), payload)
+
+
+EXECUTORS = {"publish_listing": _publish_listing}
 
 
 def _now() -> str:
@@ -59,6 +71,11 @@ def propose(ledger: Ledger, action: str, payload: dict, reason: str = "",
         problems = validate(tab, payload)
         if problems:
             raise ValueError("; ".join(problems))
+    elif mode == "api":
+        from .marketplace.listing import validate_draft
+        problems = validate_draft(payload)
+        if problems:
+            raise ValueError("; ".join(problems))
     elif not {"sku", "changes"} <= set(payload):
         raise ValueError("update_item needs 'sku' and 'changes'")
     action_id = secrets.token_hex(3)
@@ -76,21 +93,35 @@ def pending(queue: Path = QUEUE_FILE) -> dict:
 
 
 def decide(ledger: Ledger, action_id: str, approve: bool, actor: str = "owner",
-           queue: Path = QUEUE_FILE) -> dict:
+           queue: Path = QUEUE_FILE, executors: dict | None = None) -> dict:
     """Commit or reject a staged change. Called from the CLI, never by the agent."""
     data = _load(queue)
     item = data.get(action_id)
     if not item or item["status"] != "pending":
         raise KeyError(f"no pending action {action_id!r}")
+    result = None
     if approve:
         tab, mode = ACTIONS[item["action"]]
         p = item["payload"]
-        if mode == "append":
+        if mode == "api":
+            result = (executors or EXECUTORS)[item["action"]](p)
+            item["result"] = result
+            if result.get("listing_id"):  # mark the item listed in the ledger, if it's there
+                try:
+                    ledger.update("Inventory", "sku", p["sku"], {"status": "listed",
+                                  "listed_date": _now()[:10], "list_price": p["price"]})
+                except Exception:
+                    pass
+        elif mode == "append":
             ledger.append(tab, p)
         elif not ledger.update(tab, "sku", p["sku"], p["changes"]):
             raise KeyError(f"sku {p['sku']!r} not found in {tab}")
     item["status"] = "approved" if approve else "rejected"
     item["decided_at"] = _now()
     _save(queue, data)
-    _log(ledger, action_id, item["action"], item["status"], actor, item["payload"])
-    return {"action_id": action_id, "status": item["status"]}
+    _log(ledger, action_id, item["action"], item["status"], actor,
+         {**item["payload"], **({"result": result} if result else {})})
+    out = {"action_id": action_id, "status": item["status"]}
+    if result:
+        out["result"] = result
+    return out
