@@ -251,7 +251,7 @@ function card(c, env) {
   };
   f.description.value = p.description || '';
   const cond = el('select', {}, ['NEW', 'NEW_OTHER', 'USED_EXCELLENT', 'USED_VERY_GOOD', 'USED_GOOD', 'USED_ACCEPTABLE', 'FOR_PARTS_OR_NOT_WORKING']
-    .map((v) => el('option', { value: v, text: v.replaceAll('_', ' ').toLowerCase() })));
+    .map((v) => el('option', { value: v, text: condLabel(v) })));
   cond.value = p.condition;
   const postLabel = env === 'production' ? '✓ Post listing LIVE' : '✓ Post listing (test account)';
   const approveBtn = el('button', { class: 'btn primary big', text: postLabel });
@@ -320,7 +320,7 @@ function card(c, env) {
     el('div', { class: 'body' },
       verdictRow(p),
       el('div', { style: 'font-weight:700;font-size:16px', text: p.title }),
-      el('div', { class: 'hint', text: `${money(p.price)} · ${(p.condition || '').replaceAll('_', ' ').toLowerCase()} · category ${p.category_id}` }),
+      el('div', { class: 'hint', text: `${money(p.price)} · ${condLabel(p.condition)} · category ${p.category_id}` }),
       moneyBox(c.economics),
       ship, reasons(p), asks, compList,
       actions,
@@ -328,6 +328,9 @@ function card(c, env) {
       el('div', { class: 'hint', text: `SKU ${p.sku} · draft ${c.action_id}` }),
       msg));
 }
+
+// USED_EXCELLENT is what the marketplace shows as plain "Used".
+function condLabel(c) { return c === 'USED_EXCELLENT' ? 'used' : (c || '').replaceAll('_', ' ').toLowerCase(); }
 
 function restoreBtn(id) {
   const b = el('button', { class: 'btn ghost', text: 'Restore' });
