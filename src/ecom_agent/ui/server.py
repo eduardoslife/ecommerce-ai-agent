@@ -84,7 +84,20 @@ def _card(action_id: str, item: dict) -> dict:
             "payload": {k: v for k, v in p.items() if k != "local_images"},
             "photos": [f"/photo/{action_id}/{i}" for i in range(len(p.get("local_images") or []))]
                       + list(p.get("image_urls") or []),
-            "economics": economics(p), "result": item.get("result")}
+            "economics": economics(p), "result": item.get("result"),
+            "missing_aspects": _missing(p) if item["status"] == "pending" else []}
+
+
+def _missing(p: dict) -> list[dict]:
+    """Required item specifics the draft lacks (empty if it can't be checked)."""
+    try:
+        from ..marketplace.client import MarketplaceClient
+        from ..marketplace.config import config_from_env
+        from ..marketplace.listing import missing_aspects, required_aspects
+        c = MarketplaceClient(config_from_env())
+        return missing_aspects(required_aspects(c, str(p.get("category_id", ""))), p.get("aspects") or {})
+    except Exception:
+        return []
 
 
 def _photo_path(action_id: str, n: int) -> Path | None:
@@ -262,10 +275,18 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, approvals.restore(led, body["action_id"], queue=approvals.QUEUE_FILE))
             if path == "/api/edit":
                 body = json.loads(self._body() or b"{}")
-                allowed = {"title", "description", "condition", "condition_notes", "price", "category_id"}
+                allowed = {"title", "description", "condition", "condition_notes", "price", "category_id", "aspects"}
                 changes = {k: v for k, v in body.get("changes", {}).items() if k in allowed}
                 if "price" in changes:
                     changes["price"] = float(changes["price"])
+                if "aspects" in changes:  # merge item specifics; an empty value removes one
+                    cur = dict(approvals.pending(approvals.QUEUE_FILE).get(body["action_id"], {})
+                               .get("payload", {}).get("aspects") or {})
+                    for k, val in (changes["aspects"] or {}).items():
+                        k, val = str(k).strip()[:65], str(val).strip()[:65]
+                        if k:
+                            cur.pop(k, None) if not val else cur.__setitem__(k, val)
+                    changes["aspects"] = cur
                 return self._json(200, approvals.update_pending(led, body["action_id"], changes,
                                                                  queue=approvals.QUEUE_FILE))
             if path == "/api/draft":

@@ -248,8 +248,13 @@ function card(c, env) {
     price: el('input', { value: p.price ?? '', inputmode: 'decimal' }),
     category_id: el('input', { value: p.category_id || '' }),
     description: el('textarea', {}),
+    aspects: el('textarea', { placeholder: 'Brand: JBL\nConnectivity: Wired' }),
   };
   f.description.value = p.description || '';
+  const aspectsText = Object.entries(p.aspects || {}).map(([k, v]) => `${k}: ${v}`).join('\n');
+  f.aspects.value = aspectsText;
+  const parseAspects = (t) => Object.fromEntries(t.split('\n').map((l) => l.split(':'))
+    .filter((a) => a.length > 1 && a[0].trim()).map(([k, ...v]) => [k.trim(), v.join(':').trim()]));
   const cond = el('select', {}, ['NEW', 'NEW_OTHER', 'USED_EXCELLENT', 'USED_VERY_GOOD', 'USED_GOOD', 'USED_ACCEPTABLE', 'FOR_PARTS_OR_NOT_WORKING']
     .map((v) => el('option', { value: v, text: condLabel(v) })));
   cond.value = p.condition;
@@ -265,6 +270,11 @@ function card(c, env) {
     if (f.category_id.value !== (p.category_id || '')) ch.category_id = f.category_id.value;
     if (f.description.value !== (p.description || '')) ch.description = f.description.value;
     if (cond.value !== p.condition) ch.condition = cond.value;
+    if (f.aspects.value.trim() !== aspectsText.trim()) {
+      const now = parseAspects(f.aspects.value), out = { ...now };
+      Object.keys(p.aspects || {}).forEach((k) => { if (!(k in now)) out[k] = ''; });  // removed lines
+      ch.aspects = out;
+    }
     return ch;
   };
   const busy = (b) => [approveBtn, rejectBtn, saveBtn].forEach((x) => (x.disabled = b));
@@ -305,6 +315,7 @@ function card(c, env) {
     el('div', { class: 'two' }, el('label', { class: 'f' }, 'List price ($)', f.price), el('label', { class: 'f' }, 'Category ID', f.category_id)),
     el('label', { class: 'f' }, 'Condition', cond),
     el('label', { class: 'f' }, 'Description', f.description),
+    el('label', { class: 'f' }, 'Item specifics (one per line, Name: value)', f.aspects),
     el('div', { class: 'actions' }, saveBtn)];
   const compList = (a.comp_details || []).length
     ? el('details', { class: 'edit' }, el('summary', { text: `Price research (${a.comp_details.length} comps)` }),
@@ -312,6 +323,24 @@ function card(c, env) {
     : null;
   const ship = a.shipping_details ? el('div', { class: 'hint', text: `Shipping estimate: ${money(a.shipping_details.cost_usd || 0)}${a.shipping_details.package ? ' · ' + a.shipping_details.package : ''}${a.shipping_details.weight_lb ? ' · ' + a.shipping_details.weight_lb + ' lb' : ''}` }) : null;
   const asks = (a.photo_requests || []).length ? el('div', { class: 'warn', text: 'Photos that would help: ' + a.photo_requests.join('; ') }) : null;
+  let need = null;
+  if ((c.missing_aspects || []).length) {
+    const inputs = c.missing_aspects.map((a, i) => {
+      const id = `dl-${c.action_id}-${i}`;
+      const inp = el('input', { placeholder: a.values.length ? 'e.g. ' + a.values.slice(0, 3).join(', ') : 'value', list: id });
+      return { a, inp, row: el('label', { class: 'f' }, a.name, inp, el('datalist', { id }, a.values.map((v) => el('option', { value: v })))) };
+    });
+    const saveNeed = el('button', { class: 'btn ghost', text: 'Save required details' });
+    saveNeed.onclick = async () => {
+      const add = Object.fromEntries(inputs.filter((x) => x.inp.value.trim()).map((x) => [x.a.name, x.inp.value.trim()]));
+      if (!Object.keys(add).length) return show('Fill in at least one detail first.');
+      busy(true);
+      try { await api('/api/edit', { method: 'POST', body: JSON.stringify({ action_id: c.action_id, changes: { aspects: add } }) }); show('Saved.', true); load(); }
+      catch (e) { show(e.message); } finally { busy(false); }
+    };
+    need = el('div', { class: 'warn' }, el('b', { text: 'The marketplace requires these details before posting:' }),
+      ...inputs.map((x) => x.row), saveNeed);
+  }
   let actions;
   actions = el('div', { class: 'actions' }, approveBtn, rejectBtn,
     el('div', { class: 'hint', style: 'flex-basis:100%', text: 'Post listing sends it to the marketplace. Don’t list keeps it off and moves it to History, where you can restore it.' }));
@@ -322,7 +351,7 @@ function card(c, env) {
       el('div', { style: 'font-weight:700;font-size:16px', text: p.title }),
       el('div', { class: 'hint', text: `${money(p.price)} · ${condLabel(p.condition)} · category ${p.category_id}` }),
       moneyBox(c.economics),
-      ship, reasons(p), asks, compList,
+      ship, reasons(p), asks, compList, need,
       actions,
       el('details', { class: 'edit' }, el('summary', { text: 'Edit listing before deciding' }), ...editFields),
       el('div', { class: 'hint', text: `SKU ${p.sku} · draft ${c.action_id}` }),

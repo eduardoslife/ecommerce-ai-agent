@@ -248,3 +248,20 @@ def test_publish_retries_with_plain_used_on_condition_error(cfg):
     items = [x["json"]["condition"] for x in c.http.calls if x["method"] == "PUT" and "inventory_item" in x["url"]]
     assert items == ["USED_GOOD", "USED_EXCELLENT"] and res["listing_id"] == "L10"
     assert res["condition_adjusted"]["to"] == "USED_EXCELLENT"
+
+
+def test_publish_stops_early_when_required_specifics_missing(cfg):
+    c = _connected_client(cfg, {
+        ("POST", "/oauth2/token"): TOKEN,
+        ("GET", "/get_item_aspects_for_category"): Resp(200, {"aspects": [
+            {"localizedAspectName": "Connectivity", "aspectConstraint": {"aspectRequired": True},
+             "aspectValues": [{"localizedValue": "Wired"}, {"localizedValue": "Wireless"}]},
+            {"localizedAspectName": "Brand", "aspectConstraint": {"aspectRequired": True}},
+            {"localizedAspectName": "Color", "aspectConstraint": {"aspectRequired": False}}]}),
+    })
+    cfg.settings_file.write_text(json.dumps({"fulfillmentPolicyId": "F1", "paymentPolicyId": "P1",
+                                             "returnPolicyId": "R1", "merchantLocationKey": "k"}))
+    with pytest.raises(ValueError, match="Connectivity"):
+        listing.publish(c, {**DRAFT, "category_id": "14990", "aspects": {"Brand": "JBL"}})
+    assert not [x for x in c.http.calls if "inventory_item" in x["url"]]  # nothing created
+    assert listing.missing_aspects(listing.required_aspects(c, "14990"), {"brand": "JBL", "Connectivity": "Wired"}) == []

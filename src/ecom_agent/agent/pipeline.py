@@ -39,6 +39,7 @@ CATEGORIES = {
     "112529": "Headphones",
     "14969": "Home audio amplifiers & preamps",
     "48647": "Record players / turntables",
+    "14990": "Home speakers & subwoofers",
     "79839": "Car audio signal processors & equalizers",
     "18795": "Car amplifiers",
     "139973": "Video games",

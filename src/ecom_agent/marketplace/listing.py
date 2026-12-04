@@ -89,6 +89,40 @@ def fit_condition(requested: str, allowed: set[str] | None) -> str:
     raise ValueError(f"condition {requested} isn't allowed in category; choose one of {names}")
 
 
+def required_aspects(c: MarketplaceClient, category_id: str) -> list[dict] | None:
+    """Item specifics the category requires (Taxonomy API), as [{"name", "values"}].
+    Cached for a week per category. None if it can't be checked."""
+    import json as _json
+    import time as _time
+    cache = c.cfg.token_file.with_name(f"aspects-{c.cfg.env}.json")
+    try:
+        data = _json.loads(cache.read_text()) if cache.exists() else {}
+    except ValueError:
+        data = {}
+    hit = data.get(str(category_id))
+    if hit and _time.time() - hit["at"] < 7 * 86400:
+        return hit["required"]
+    try:
+        body = c.get("/commerce/taxonomy/v1/category_tree/0/get_item_aspects_for_category",
+                     params={"category_id": str(category_id)}, app_auth=True)
+    except Exception:
+        return None
+    req = [{"name": a["localizedAspectName"],
+            "values": [v["localizedValue"] for v in a.get("aspectValues", [])][:30]}
+           for a in body.get("aspects", []) if (a.get("aspectConstraint") or {}).get("aspectRequired")]
+    data[str(category_id)] = {"at": _time.time(), "required": req}
+    try:
+        cache.write_text(_json.dumps(data))
+    except OSError:
+        pass
+    return req
+
+
+def missing_aspects(required: list[dict] | None, aspects: dict) -> list[dict]:
+    have = {k.strip().lower() for k, v in (aspects or {}).items() if str(v).strip()}
+    return [a for a in (required or []) if a["name"].lower() not in have]
+
+
 def _existing_offer(c: MarketplaceClient, sku: str) -> str | None:
     try:
         offers = c.get(f"{INVENTORY}/offer", params={"sku": sku, "marketplace_id": c.cfg.marketplace_id}).get("offers", [])
@@ -103,6 +137,11 @@ def publish(c: MarketplaceClient, d: dict) -> dict:
     problems = validate_draft(d)
     if problems:
         raise ValueError("; ".join(problems))
+    missing = missing_aspects(required_aspects(c, str(d["category_id"])), d.get("aspects") or {})
+    if missing:  # catch it before uploading anything
+        raise ValueError("the marketplace requires these item specifics: " + "; ".join(
+            a["name"] + (f" (e.g. {', '.join(a['values'][:4])})" if a["values"] else "") for a in missing)
+            + ". Add them under Edit listing, then post again.")
     setup = load_setup(c)
     sku = d["sku"]
     condition = fit_condition(d["condition"], allowed_conditions(c, str(d["category_id"])))
