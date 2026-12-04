@@ -76,7 +76,7 @@ The real ledger covers January to November 2026: 85 orders, reconciled to e-comm
 git clone https://github.com/eduardoslife/ecommerce-ai-agent
 cd ecommerce-ai-agent
 pip install -e ".[dev]"
-pytest                                   # 33 tests
+pytest                                   # 44 tests
 
 # Import a marketplace transaction report and reconcile it
 ecom-agent import data/sample/marketplace_transaction_report_sample.csv
