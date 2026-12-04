@@ -1,7 +1,9 @@
 """Command line: `ecom-agent <command>`.
 
   serve                         start the MCP server (stdio)
-  analyze <photos> --price N    automatic: verdict + listing draft from photos
+  analyze <photos> --price N    automatic: verdict + listing draft from photos (needs API key)
+  stage <report.json|-> --price N [--photos ...] [--dry-run]
+                                verdict + queued draft from an analysis done in the Claude app
   verdict ...                   photo to buy/pass verdict
   mp <command>                  marketplace: connect, status, setup, draft, test-listing
   ui [--port 8765] [--phone] [--new-token] [--autostart on|off] [--link]
@@ -59,6 +61,9 @@ def main(argv: list[str] | None = None) -> None:
                     print(f"{name}: {url}")
             return None
         return serve(a.port, open_browser=not a.no_browser, phone=a.phone, new_token=a.new_token)
+    if argv[:1] == ["stage"]:
+        from .chat_stage import main as stage_main
+        return stage_main(argv[1:])
     if argv[:1] == ["analyze"]:
         ap = argparse.ArgumentParser(prog="ecom-agent analyze", description="Photos + price -> verdict and staged listing draft")
         ap.add_argument("photos", nargs="+")
