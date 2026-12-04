@@ -101,7 +101,7 @@
 
   <section class="new" id="analyzeBox">
     <h2 style="margin:0 0 4px;font-size:18px">Analyze a new item</h2>
-    <div class="hint">Add photos and the price. The agent identifies it, checks authenticity, researches prices, estimates shipping and writes the listing. Then you choose Pass or Buy &amp; List.</div>
+    <div class="hint" id="analyzeHint">Add photos and the price. The agent identifies it, checks authenticity, researches prices, estimates shipping and writes the listing. Then you choose Pass or Buy &amp; List.</div>
     <form id="analyzeForm" class="newgrid">
       <div class="drop">
         <div><b>Photos</b> (front, back, labels or serial, any flaws)</div>
@@ -352,9 +352,11 @@ async function load() {
     prob.textContent = s.problem || (!s.connected ? 'Not connected yet. In Terminal run: ecom-agent mp connect --scopes listing' : '');
     document.getElementById('agentRow').hidden = !s.agent_available;
     const aBtn = document.getElementById('aBtn');
-    if (!s.agent_available && !aBtn.disabled) {
-      document.getElementById('aMsg').replaceChildren(el('div', { class: 'warn', text: 'Automatic analysis is off: add ANTHROPIC_API_KEY to your .env file, then restart the dashboard.' }));
-    }
+    // No API key: analysis happens in the Claude app (no extra cost), so hide the form.
+    document.getElementById('analyzeForm').hidden = !s.agent_available;
+    document.getElementById('analyzeHint').textContent = s.agent_available
+      ? 'Add photos and the price. The agent identifies it, checks authenticity, researches prices, estimates shipping and writes the listing. Then you choose Pass or Buy & List.'
+      : 'Send photos and the price to Claude in the Claude app. The analyzed draft shows up below; then you choose Pass or Buy & List.';
     document.getElementById('pendCount').textContent = s.pending.length ? `(${s.pending.length})` : '';
     const pend = document.getElementById('pending');
     pend.replaceChildren(...(s.pending.length ? s.pending.map((c) => card(c, s.env)) : [el('div', { class: 'empty', text: 'No drafts waiting. Use “+ New item” to add one.' })]));

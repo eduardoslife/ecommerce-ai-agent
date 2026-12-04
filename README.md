@@ -140,7 +140,7 @@ Add photos and the price; the agent does the rest in one pass. A single Claude c
 ecom-agent analyze photo1.jpg photo2.jpg --price 100 --notes "tested, includes charger"
 ```
 
-Needs `ANTHROPIC_API_KEY` in `.env`.
+Optional: needs `ANTHROPIC_API_KEY` in `.env`, which bills per use. Without it, do the analysis in the Claude app and the draft lands in the same queue.
 
 ### Approval dashboard
 
