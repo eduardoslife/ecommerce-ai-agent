@@ -77,10 +77,26 @@ def tailscale_name() -> str | None:
         return None
 
 
+def bonjour_name() -> str | None:
+    """The Mac's .local name (e.g. Eduardos-MacBook.local). It stays the same
+    when the router gives the Mac a new address, so a Home Screen shortcut keeps working."""
+    if sys.platform != "darwin":
+        return None
+    try:
+        name = subprocess.run(["scutil", "--get", "LocalHostName"], capture_output=True, text=True, timeout=5).stdout.strip()
+        return f"{name}.local" if name else None
+    except Exception:
+        return None
+
+
 def links(port: int = 8765) -> list[tuple[str, str]]:
     from .server import lan_ip, saved_token
     tok = saved_token()
-    out = [("Home Wi-Fi", f"http://{lan_ip()}:{port}/?t={tok}")]
+    out = []
+    local = bonjour_name()
+    if local:
+        out.append(("Home Wi-Fi (use this one: survives address changes)", f"http://{local}:{port}/?t={tok}"))
+    out.append(("Home Wi-Fi (by address)", f"http://{lan_ip()}:{port}/?t={tok}"))
     ts = tailscale_name()
     out.append(("Anywhere (Tailscale)", f"http://{ts}:{port}/?t={tok}") if ts
                else ("Anywhere (Tailscale)", "not set up: install Tailscale on this Mac and your iPhone, sign in to both"))
